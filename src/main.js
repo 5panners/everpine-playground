@@ -19,6 +19,7 @@ import { Particles } from './fx.js';
 import { Post } from './post.js';
 import { Audio } from './audio.js';
 import { Net, available, normalise, MAX } from './net.js';
+import { drawQr } from './qr.js';
 
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), damp = (r, dt) => 1 - Math.exp(-r * dt);
 const params = new URLSearchParams(location.search), TOUCH = matchMedia('(pointer:coarse)').matches;
@@ -68,7 +69,7 @@ function pick(i, wave = true) {
 }
 
 // ---------- flow ----------
-function toSelect(multi) { G.multi = multi; G.st = 'select'; show('select'); $('pwrow').hidden = !multi; $('go').textContent = multi ? 'Join the climb' : 'Start climbing'; $('msg').textContent = ''; audio.start(); audio.play('ui'); pick(sel, false); line[sel].play(1); const off = multi && !available(); $('offline').hidden = !off; $('go').disabled = off; if (!TOUCH && menus.mode !== 'pad') (multi && cfg.name ? $('pw') : $('name')).focus(); }
+function toSelect(multi) { G.multi = multi; G.st = 'select'; show('select'); $('pwrow').hidden = !multi; $('qrrow').hidden = !multi; if (multi) drawQr($('qr1')); $('go').textContent = multi ? 'Join the climb' : 'Start climbing'; $('msg').textContent = ''; audio.start(); audio.play('ui'); pick(sel, false); line[sel].play(1); const off = multi && !available(); $('offline').hidden = !off; $('go').disabled = off; if (!TOUCH && menus.mode !== 'pad') (multi && cfg.name ? $('pw') : $('name')).focus(); }
 function setMode(m) { G.mode = cfg.mode = m; save(); for (const k of ['cozy', 'classic']) { $('m-' + k).setAttribute('aria-pressed', m === k); } modeline(); }
 function modeline() { $('modeline').textContent = G.mode === 'cozy' ? `Seven lanterns save your progress. ${hint('Tap the arrow', 'Press R', 'Press Y')} to return to the last one.` : 'No lanterns, no mercy. If you fall, you fall.'; }
 const profile = () => ({ name: cfg.name || CAST[sel].name, char: cfg.char, accent: cfg.accents[cfg.char] ?? CAST[sel].accent, best: 0, done: 0, bells: 0 });
@@ -86,7 +87,7 @@ async function start() {
 }
 function reset() { endAct(false); balance.reset(); dismount(false); presents.reset(); for (const v of rides.list) if (!v.rider) rides.park(v); me.reset(L.start.clone(), L.startYaw); cv.yaw = L.startYaw; cv.pitch = .2; Object.assign(G, { run: 0, running: false, done: false, falls: 0, peak: me.pos.y, best: 0, check: 0, region: -1, from: -1, ease: 0, lookT: -9 }); got = new Set(); $('t-check').hidden = G.mode !== 'cozy'; cam.position.copy(me.pos).add(V(0, 3, 0)).addScaledVector(D, -7); cv.pos.copy(me.pos).add(V(0, 1.2, 0)); $('end').classList.remove('on'); hud(true); if (net) { net.update({ best: 0, done: 0, bells: 0 }); roster(); } }
 function quit() { $('end').classList.remove('on'); leaveAva(); endAct(false); dismount(false); net?.leave(); net = null; for (const r of remotes.values()) dropRemote(r); remotes.clear(); G.st = 'title'; G.paused = false; line.forEach(c => c.root.visible = true); show('title'); document.exitPointerLock?.(); }
-function setPause(p) { G.paused = p; $('pause').classList.toggle('on', p); if (p) { document.exitPointerLock?.(); keys.clear(); inp.x = inp.z = 0; } $('p-room').hidden = !net; $('p-reset').textContent = net ? 'Back to the start' : 'Restart the climb'; }
+function setPause(p) { G.paused = p; $('pause').classList.toggle('on', p); if (p) { document.exitPointerLock?.(); keys.clear(); inp.x = inp.z = 0; } $('p-room').hidden = !net; $('p-qr').hidden = !net; if (net && p) drawQr($('qr2')); $('p-reset').textContent = net ? 'Back to the start' : 'Restart the climb'; }
 function toLantern() { if (G.st !== 'play' || G.done) return; if (G.mode !== 'cozy') { toast('Classic climb', 'No lanterns in this mode. Restart from the menu.'); return; } const c = L.checks[G.check]; endAct(false); dismount(false); fx.puff(me.pos, 18, 3); me.reset(c.pos.clone(), L.startYaw); const s = L.steps[Math.max(0, c.step)], d = V().setFromMatrixColumn(s.base, 0); cv.yaw = me.yaw = Math.atan2(d.x, d.z); G.peak = me.pos.y; fx.puff(me.pos, 18, 3); audio.play('check'); $('back').hidden = true; }
 function lock() { try { const p = canvas.requestPointerLock?.(); p?.catch?.(() => { }); } catch { /* drag to look instead */ } }
 
