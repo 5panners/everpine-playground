@@ -17,6 +17,9 @@ All three go up the same tree to the same star. Pick one on the character screen
 
 In multiplayer, friends can be on different levels: they show in the list, but not up each other's routes. Starting a race brings everyone to your level.
 
+## Build number
+Shown in the corner of the title screen and in Settings. `build.mjs` raises it in `build.json` when the source has changed, so commit that file with each build.
+
 ## Multiplayer
 Up to 6 players. Everyone opens the file, chooses **Climb with friends** and types the same password. Browsers connect directly over WebRTC. The password names the room and encrypts the handshake. Public Nostr relays (through the Trystero library) introduce the browsers, and no game data passes through them. There is no TURN server, so a player behind a strict corporate or mobile network may fail to connect.
 
@@ -25,7 +28,7 @@ To run your own introduction server, for example on a LAN: `node test/relay.mjs 
 ## Develop
 ```
 npm install
-node build.mjs           # src/ -> dist/everpine-playground.html
+node build.mjs           # src/ -> dist/everpine-playground.html and index.html
 node test/reach.mjs      # proves every jump is possible with the real physics
 node test/smoke.mjs      # plays through the UI (needs Playwright)
 node test/net.mjs        # six browsers over real WebRTC with a local relay
