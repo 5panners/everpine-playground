@@ -412,9 +412,17 @@ const maxRes = () => Math.min(devicePixelRatio || 1, cfg.q === 2 ? 1.6 : cfg.q ?
 function resize() { W = innerWidth; H = innerHeight; renderer.setPixelRatio(1); const pr = maxRes() * res; renderer.setSize(Math.floor(W * pr), Math.floor(H * pr), false); post.size(W, H, pr); cam.aspect = W / H; }
 addEventListener('resize', resize);
 function frame(ts) {
-  requestAnimationFrame(frame); step(Math.min(.05, Math.max(.001, (ts - last) / 1000)), (last = ts)); post.render(.016); renderer.info.reset();
-  // hold the frame rate by scaling resolution
-  acc += Math.min(.25, (performance.now() - (frame.p || performance.now())) / 1000); frame.p = performance.now(); if (++fr >= 50) { const ms = acc / fr * 1000; fr = acc = 0; if (!fixed && !document.hidden) { if (ms > 21 && res > .5) { res = Math.max(.5, res * (ms > 32 ? .75 : .88)); resize(); } else if (ms < 17.4 && res < 1 && (frame.up = (frame.up || 0) + 1) > 4) { frame.up = 0; res = Math.min(1, res * 1.08); resize(); } else if (ms > 30 && res <= .5 && cfg.q > 0 && !frame.low) { frame.low = 1; post.quality(cfg.q - 1); } } }
+  requestAnimationFrame(frame); adapt(); step(Math.min(.05, Math.max(.001, (ts - last) / 1000)), (last = ts)); post.render(.016); renderer.info.reset();
+}
+// hold the frame rate by scaling resolution. Resizing wipes the canvas, so this has to run before the frame is drawn.
+let good = 0, ceil = 1, rose = false;
+function adapt() {
+  acc += Math.min(.25, (performance.now() - (adapt.p || performance.now())) / 1000); adapt.p = performance.now(); if (++fr < 50) return;
+  const ms = acc / fr * 1000; fr = acc = 0; if (fixed || document.hidden) return;
+  if (ms > 21 && res > .5) { if (rose) ceil = res / 1.08; rose = false; good = 0; res = Math.max(.5, res * (ms > 32 ? .75 : .88)); resize(); }
+  // only climb back after a long smooth spell, and never to a level that has already proved too much
+  else if (ms < 17.4) { if (++good >= 10 && res < ceil - .001) { good = 0; rose = true; res = Math.min(ceil, res * 1.08); resize(); } }
+  else { good = 0; if (ms > 30 && res <= .5 && cfg.q > 0 && !adapt.low) { adapt.low = 1; post.quality(cfg.q - 1); } }
 }
 function step(dt) {
   G.now = (G.now || 0) + dt; const t = wt(); U.uTime.value = G.now; world.tick(t); G.menu = menus.update(dt);
@@ -441,7 +449,7 @@ on('b-solo', () => toSelect(false)); on('b-friends', () => toSelect(true)); on('
 on('prev', () => pick(sel - 1)); on('next', () => pick(sel + 1)); on('s-back', () => { G.st = 'title'; show('title'); }); $('panel').addEventListener('submit', e => { e.preventDefault(); start(); }); on('m-cozy', () => setMode('cozy')); on('m-classic', () => setMode('classic'));
 on('p-go', () => { setPause(false); if (!TOUCH) lock(); }); on('p-reset', () => { setPause(false); reset(); if (!TOUCH) lock(); }); on('p-quit', () => { setPause(false); quit(); }); on('back', toLantern); on('b-race', race); on('p-race', race); on('e-race', race); on('e-stay', () => { $('end').classList.remove('on'); if (!TOUCH) lock(); }); on('e-again', () => { reset(); if (!TOUCH) lock(); }); on('e-quit', quit);
 on('e-emote', () => emote(2)); $('name').value = cfg.name; for (const [id, k] of [['r-music', 'music'], ['r-vol', 'vol'], ['r-sens', 'sens']]) { $(id).value = cfg[k]; $(id).addEventListener('input', () => { cfg[k] = +$(id).value; save(); audio.set(cfg.vol, cfg.music); }); }
-document.querySelectorAll('[data-q]').forEach(b => { const paint = () => document.querySelectorAll('[data-q]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.q === cfg.q)); paint(); b.onclick = () => { cfg.q = +b.dataset.q; save(); paint(); post.quality(cfg.q); frame.low = 0; res = 1; resize(); $('qnote').hidden = cfg.q === q0; }; });
+document.querySelectorAll('[data-q]').forEach(b => { const paint = () => document.querySelectorAll('[data-q]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.q === cfg.q)); paint(); b.onclick = () => { cfg.q = +b.dataset.q; save(); paint(); post.quality(cfg.q); adapt.low = 0; res = 1; ceil = 1; good = 0; rose = false; resize(); $('qnote').hidden = cfg.q === q0; }; });
 if (TOUCH) document.body.classList.add('touch'); for (const k of ['cozy', 'classic']) { const b = store.get('best.' + k, 0); if (b) { $('record').textContent += `${$('record').textContent ? ', ' : 'Best climb: '}${fmt(b)} ${k}`; } }
 { // snow settles on the logo: find the top edge of every letter and pile it up
   const c = $('logo'), x = c.getContext('2d'); const paint = () => { const w = c.width, h = c.height; x.clearRect(0, 0, w, h); x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.font = '218px "Lilita One", sans-serif'; x.lineJoin = 'round'; const T = 'EVERPINE', y = 248; x.fillStyle = '#fff'; x.fillText(T, w / 2, y); const d = x.getImageData(0, 0, w, h).data; x.clearRect(0, 0, w, h);

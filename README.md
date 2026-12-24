@@ -34,7 +34,7 @@ Level layout lives in `REGIONS` in `src/level.js`. After changing it, run `reach
 - **Playground:** swings, slide, seesaw and roundabout, by the other signpost.
 - **Snowball balance:** jump onto the giant snowball by the playground and steer toward the way you're tipping.
 
-Tests: `node test/<name>.mjs` for reach, smoke, touch, camera, net, homes, extras, fun and pad.
+Tests: `node test/<name>.mjs` for reach, smoke, touch, camera, net, homes, extras, fun, pad and flicker.
 
 ## Controller and keyboard
 Every screen works without a mouse. **Controller:** stick or D-pad moves the highlight, A chooses, B goes back, LB/RB change character, and A on a text field opens an on-screen keyboard. In game: A jumps (hold to climb or reel), LB interacts, X throws or drops, Y returns to the lantern, View starts a race, Start pauses. **Keyboard:** arrows or WASD move, Enter or Space chooses, Esc goes back.
