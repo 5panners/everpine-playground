@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildLevel, treeColliders, LEVELS } from './level.js';
+import { buildLevel, treeColliders, LEVELS, treeR } from './level.js';
 import { World, Player } from './physics.js';
 import { ground, onIce, BOUND } from './terrain.js';
 import { U, setProgress, light, skyDome, snowfall, surface } from './materials.js';
@@ -109,27 +109,54 @@ function lock() { try { const p = canvas.requestPointerLock?.(); p?.catch?.(() =
 
 // ---------- multiplayer ----------
 function freeRide(r) { if (r.ride) { if (r.ride.rider === r.id) { r.ride.rider = null; r.ride.vy = 0; r.ride.speed = 0; r.ride.roll = 0; r.ride.pos.y = ground(r.ride.pos.x, r.ride.pos.z); rides.place(r.ride); } r.ride = null; } }
-function dropRemote(r) { ava?.dropGhost(r.id); freeRide(r); scene.remove(r.ch.root); r.tag.remove(); world.dyn = world.dyn.filter(c => c !== r.col); }
+function dropRemote(r) { r.bm?.parent && scene.remove(r.bm); ava?.dropGhost(r.id); freeRide(r); scene.remove(r.ch.root); r.tag.remove(); world.dyn = world.dyn.filter(c => c !== r.col); }
 const handlers = {
   peer(o, isNew) {
+    if (o.spec) { if (isNew && G.st !== 'host') toast('Big screen connected', 'Your climb is on the TV'); return; }
     let r = remotes.get(o.id); if (r && (r.char !== o.char || r.accent !== o.accent)) { dropRemote(r); r = null; }
     if (!r) { const tag = document.createElement('div'); tag.className = 'tag'; $('tags').append(tag); const ch = new Character(o.char, o.accent); scene.add(ch.root); ch.root.visible = false; const col = { t: 'sph', a: .44, soft: true, inv: new Float64Array([1, 0, 0, 0, 0, 1, 0, -999, 0, 0, 1, 0]), x: 0, y: -999, z: 0, step: -9, bounce: 0 }; world.dyn.push(col); r = { id: o.id, ch, tag, col, char: o.char, accent: o.accent, buf: [], pos: V(), v: V(), alive: false }; remotes.set(o.id, r); }
-    r.o = o; r.tag.textContent = o.name; if (isNew) { toast(`${o.name} joined`, `${remotes.size + 1} of ${MAX} climbers`); audio.play('check'); } roster();
+    r.o = o; r.tag.textContent = o.name; if (isNew && G.st !== 'host') { toast(`${o.name} joined`, `${remotes.size + 1} of ${MAX} climbers`); audio.play('check'); } roster();
   },
   left(o) { const r = remotes.get(o.id); if (r) { dropRemote(r); remotes.delete(o.id); toast(`${o.name} left the valley`); roster(); } },
-  state(o, f) { const r = remotes.get(o.id); if (!r) return; const now = performance.now() / 1000; let dl = now - f[0]; if (r.dl === undefined || Math.abs(dl - r.dl) > 1) { r.dl = dl; r.buf.length = 0; } else r.dl += (dl - r.dl) * (dl < r.dl ? .2 : .02); r.buf.push(f); if (r.buf.length > 14) r.buf.shift(); },
+  state(o, f) { if (o.spec) return; const r = remotes.get(o.id); if (!r) return; const now = performance.now() / 1000; let dl = now - f[0]; if (r.dl === undefined || Math.abs(dl - r.dl) > 1) { r.dl = dl; r.buf.length = 0; } else r.dl += (dl - r.dl) * (dl < r.dl ? .2 : .02); r.buf.push(f); if (r.buf.length > 14) r.buf.shift(); },
   event(o, e) {
+    if (G.st === 'host') { if (e.k === 'race') setLevel(e.lv | 0); else if (e.k === 'done') toast(`${o.name} reached the star`, fmt(+e.t || 0), 6000, 'gold'); }
     const r = remotes.get(o.id); if (!r) return; const nums = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
     if (e.k === 'throw' && nums(e.p) && nums(e.v)) { r.ch.play(4); balls.push({ p: V(...e.p), v: V(...e.v).clampLength(0, 40), l: 4, own: o.id }); }
     else if (e.k === 'emote') r.ch.play(clamp(e.e | 0, 1, 3));
-    else if (e.k === 'race') countdown(e.mode === 'classic' ? 'classic' : 'cozy', o.name, clamp((+e.at || 0) - net.clock(), 200, 5000), e.lv | 0);
+    else if (e.k === 'race' && G.st !== 'host') countdown(e.mode === 'classic' ? 'classic' : 'cozy', o.name, clamp((+e.at || 0) - net.clock(), 200, 5000), e.lv | 0);
     else if (e.k === 'drop' && nums(e.p) && nums(e.v)) spawnDrop(V(...e.p), V(...e.v).clampLength(0, 30), Math.abs(e.t | 0) % 14);
     else if (e.k === 'ava') { if (G.st === 'play' && !G.done) startAva('gate', o.name); else if (G.st === 'ava') startAva('gate', o.name); }
     else if (e.k === 'av') { if (G.st === 'ava' && Array.isArray(e.d) && e.d.length === 4 && e.d.every(Number.isFinite)) ava.ghost(o.id, e.d, o); }
     else if (e.k === 'avadone') toast(`${o.name} outran the avalanche`, fmt(+e.t || 0), 6000, 'gold');
-    else if (e.k === 'done') { toast(`${o.name} reached the star`, fmt(+e.t || 0), 6000, 'gold'); audio.play('win'); burst(6); }
+    else if (e.k === 'done' && G.st !== 'host') { toast(`${o.name} reached the star`, fmt(+e.t || 0), 6000, 'gold'); audio.play('win'); burst(6); }
   }, error(e) { if (e.code === 'room-full') { toast('This room is full', 'Six climbers is the limit. Try another password.', 7000); if (!remotes.size) quit(); } else if (e.code === 'peer-connect-failed') toast('One friend could not connect', 'Their network may block direct connections.', 6000); else console.warn('net', e.code, e.message); },
 };
+// ---------- big-screen host ----------
+const hostSet = { a: 0, lvT: 0, rT: 0 };
+function hostCam(dt) {
+  const list = [...remotes.values()].filter(r => r.o && (r.o.lv || 1) === G.level), H = L.topY - L.start.y; let top = 0;
+  for (const r of list) top = Math.max(top, r.o.now || 0);
+  const span = clamp(top + 34, 70, H + 10), cy = L.start.y + span * .47 - 4;
+  hostSet.a += dt * .05; hostSet.sp ??= span; hostSet.cy ??= cy; hostSet.sp += (span - hostSet.sp) * damp(.7, dt); hostSet.cy += (cy - hostSet.cy) * damp(.7, dt);
+  const sp = hostSet.sp, d = treeR(hostSet.cy - L.start.y, L.HT) + 24 + sp * 1.05, tgtY = hostSet.cy;
+  camA.set(Math.cos(hostSet.a) * d, Math.max(hostSet.cy + sp * .08, L.start.y + 6), Math.sin(hostSet.a) * d); camB.set(0, tgtY, 0); cv.fov = 50;
+  if (!G.snap) { cam.position.copy(camA); cv.tgt.copy(camB); G.snap = 1; } cam.position.copy(camA); cv.tgt.copy(camB); cam.lookAt(cv.tgt);
+  hero.root.visible = false; blob.visible = false; post.fin.uniforms.uSpeed.value = 0; audio.wind(3, 0); line.forEach(c => c.root.visible = false);
+  hostSet.rT -= dt; if (hostSet.rT <= 0) { hostSet.rT = .5; hostRoster(H); }
+}
+function hostRoster(H) {
+  const all = [...remotes.values()].map(r => r.o).filter(Boolean); $('hw').hidden = all.length > 0;
+  const lv = all[0]?.lv || 1; if (all.length && all.every(o => (o.lv || 1) !== G.level) && performance.now() > hostSet.lvT) { hostSet.lvT = performance.now() + 4000; setLevel(lv); }
+  $('hl').replaceChildren(...all.sort((a, b) => (a.done || 1e9) - (b.done || 1e9) || (b.now || 0) - (a.now || 0)).map(o => { const li = document.createElement('li'), i = document.createElement('i'), n = document.createElement('span'), v = document.createElement('em'), bar = document.createElement('b'), u = document.createElement('u'); i.style.background = u.style.background = ACCENTS[o.accent] || '#fff'; n.textContent = o.name; v.textContent = o.done ? fmt(o.done) : `${Math.max(0, Math.round(o.now || 0))} m`; u.style.width = (o.done ? 100 : clamp((o.now || 0) / H, 0, 1) * 100) + '%'; bar.append(u); li.append(i, n, v, bar); return li; }));
+}
+async function openHost() {
+  const pw = normalise($('hpw').value); if (pw.length < 3) { $('hmsg').textContent = 'Type the same password your climbers use (3 or more characters).'; return; }
+  if (!available()) { $('hmsg').textContent = 'This browser cannot make direct connections.'; return; }
+  $('hgo').disabled = true; $('hmsg').textContent = 'Opening the lodge…';
+  try { if (net) net.leave(); net = new Net(handlers); await net.join(pw, { name: 'Big screen', char: cfg.char, accent: 0, best: 0, done: 0, bells: 0, lv: G.level, spec: true }, true); } catch (e) { console.error(e); net?.leave(); net = null; $('hmsg').textContent = 'Could not open a connection. Check your internet and try again.'; $('hgo').disabled = false; return; }
+  $('hgo').disabled = false; $('hmsg').textContent = ''; $('hroom').textContent = pw; drawQr($('hq')); line.forEach(c => c.root.visible = false); hostSet.sp = hostSet.cy = undefined; G.st = 'host'; G.snap = 0; show('host'); $('hw').hidden = false; hostRoster(L.topY - L.start.y); audio.start();
+}
 function countdown(mode, who, ms, level) { setLevel(level); G.mode = mode; G.race = performance.now() + ms; G.cd = 9; toast(`${who} started a race`, mode === 'classic' ? 'Classic rules: no lanterns' : 'Cozy rules: lanterns on'); reset(); setPause(false); }
 function race() { if (!net) return; const at = net.clock() + 4000; net.event({ k: 'race', at, mode: cfg.mode, lv: G.level }); countdown(cfg.mode, 'You', 4000, G.level); if (!TOUCH) lock(); }
 function roster() { if (!net) return; const all = [{ name: cfg.name || hero.def.name, lv: G.level, best: G.best, done: G.done ? G.run : 0, accent: cfg.accents[cfg.char] ?? hero.def.accent, me: 1 }, ...[...remotes.values()].map(r => r.o)]; $('mpn').textContent = `${all.length}/${MAX}`; $('mpl').replaceChildren(...all.sort((a, b) => (a.done || 1e9) - (b.done || 1e9) || b.best - a.best).map(o => { const li = document.createElement('li'), i = document.createElement('i'), n = document.createElement('span'), v = document.createElement('em'); i.style.background = ACCENTS[o.accent] || '#fff'; n.textContent = o.name; v.textContent = (o.done ? fmt(o.done) : `${Math.round(o.best)} m`) + ((o.lv || 1) !== G.level ? ` (level ${o.lv || 1})` : ''); if (o.me) li.className = 'me'; li.append(i, n, v); return li; })); }
@@ -279,7 +306,7 @@ const isOn = id => $(id).classList.contains('on');
 const menus = new Menus({
   layer: () => isOn('settings') ? $('settings') : isOn('avaend') ? $('avaend') : isOn('end') ? $('end') : isOn('pause') ? $('pause') : G.st === 'title' ? $('title') : G.st === 'select' ? $('select') : null,
   first: (root, all) => ({ title: $('b-solo'), select: $('go').disabled ? $('s-back') : $('go'), pause: $('p-go'), end: $('e-next').hidden ? $('e-stay') : $('e-next'), avaend: $('av-go').hidden ? $('av-again') : $('av-go'), settings: root.querySelector('[data-q][aria-pressed="true"]') }[root.id] || all[0]),
-  back: root => { const id = { settings: 's-close', pause: 'p-go', end: 'e-stay', select: 's-back', avaend: G.paused ? 'av-go' : 'av-back' }[root.id]; if (id) $(id).click(); },
+  back: root => { const id = { settings: 's-close', pause: 'p-go', end: 'e-stay', select: 's-back', hostin: 'h-back', avaend: G.paused ? 'av-go' : 'av-back' }[root.id]; if (id) $(id).click(); },
   cycle: d => { if (G.st === 'select') pick(sel + d); },
   onPad: () => { G.hintKey = null; if (G.mode) modeline(); },
 });
@@ -404,7 +431,7 @@ function remoteUpdate(dt) {
     if (v && v.rider !== 'me') { r.ride = v; v.rider = r.id; v.pos.copy(r.pos); v.yaw = A[4] + dy * f; v.speed = A[10]; v.grounded = r.pos.y - ground(r.pos.x, r.pos.z) < .3; rides.place(v); seat(r.ch.root, v); } else r.ch.root.rotation.x = 0;
     r.ch.update(dt, { ride: !!v && v.type !== 'balloon' || !!(fl & 16), speed: v ? 0 : l(5), grounded: !!(fl & 1), vy: l(6), mantle: !!(fl & 2), wind: !!(fl & 4), yaw: A[4] + dy * f }); if (r.ch.stepped) fx.puff(r.pos, 1, .6, .15);
     const c = r.col; c.x = r.pos.x; c.y = r.pos.y + .95; c.z = r.pos.z; c.inv[3] = -c.x; c.inv[7] = -c.y; c.inv[11] = -c.z; if (r.o) { r.o.best = Math.max(r.o.best, r.pos.y - L.start.y); r.o.now = r.pos.y - L.start.y; }
-    tmp.copy(r.pos).setY(r.pos.y + 1.75); const d = tmp.distanceTo(cam.position); tmp.project(cam); const vis = tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1 && d < 160; r.tag.style.display = vis ? '' : 'none'; if (vis) r.tag.style.transform = `translate(-50%,-100%) translate(${(tmp.x * .5 + .5) * innerWidth}px,${(.5 - tmp.y * .5) * innerHeight}px) scale(${clamp(9 / d, .62, 1)})`; void prev;
+    tmp.copy(r.pos).setY(r.pos.y + 1.75); const d = tmp.distanceTo(cam.position); tmp.project(cam); const vis = tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1 && d < (G.st === 'host' ? 600 : 160); r.tag.style.display = vis ? '' : 'none'; if (vis) r.tag.style.transform = `translate(-50%,-100%) translate(${(tmp.x * .5 + .5) * innerWidth}px,${(.5 - tmp.y * .5) * innerHeight}px) scale(${G.st === 'host' ? 1.15 : clamp(9 / d, .62, 1)})`; if (G.st === 'host') { r.bm ||= new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: ACCENTS[r.accent] || '#fff', fog: false, depthTest: false, transparent: true, opacity: .9 })); r.bm.renderOrder = 9; if (!r.bm.parent) scene.add(r.bm); r.bm.position.copy(r.pos).setY(r.pos.y + 1); r.bm.scale.setScalar(clamp(d / 70, .25, 6)); } else if (r.bm?.parent) scene.remove(r.bm); void prev;
   }
   if (net && G.st === 'play') { G.ns = (G.ns || 0) - dt; if (G.ns <= 0) { G.ns = .05; const m = me.on?.mover ? L.movers.indexOf(me.on.mover) : -1, q = G.ride ? V(G.ride.i, G.ride.speed, 0) : m >= 0 ? me.pos.clone().applyMatrix4(tm.copy(L.movers[m].mat).invert()) : V(); net.state(new Float32Array([now, me.pos.x, me.pos.y, me.pos.z, me.yaw, me.mantle ? 0 : Math.hypot(me.vel.x, me.vel.z), me.vel.y, (me.grounded ? 1 : 0) | (me.mantle ? 2 : 0) | (me.inWind ? 4 : 0) | (G.ride ? 8 : 0) | (G.act ? 16 : 0), m, q.x, q.y, q.z])); }
     G.rs = (G.rs || 0) - dt; if (G.rs <= 0) { G.rs = 1; roster(); const H = L.topY - L.start.y; $('others').replaceChildren(...[...remotes.values()].map(r => { const i = document.createElement('i'); i.style.background = ACCENTS[r.accent] || '#fff'; i.style.bottom = clamp((r.o.now || 0) / H, 0, 1) * 100 + '%'; i.title = r.o.name; return i; })); } }
@@ -444,7 +471,7 @@ function adapt() {
 function step(dt) {
   G.now = (G.now || 0) + dt; const t = wt(); U.uTime.value = G.now; world.tick(t); G.menu = menus.update(dt);
   if (G.st === 'ava') { avaUpdate(dt); return; }
-  if (G.st === 'play') playUpdate(dt, t); else { menuCam(dt, G.now); }
+  if (G.st === 'play') playUpdate(dt, t); else if (G.st === 'host') hostCam(dt); else { menuCam(dt, G.now); }
   remoteUpdate(dt); ballsUpdate(dt); presents.update(dt); rides.animate(dt); park.update(dt); flakes.visible = !insideHome(S.homes, cam.position, -.3); for (const m of movers) if (m.mesh) { m.mesh.matrix.copy(m.mat); m.mesh.matrixWorldNeedsUpdate = true; } S.update.forEach(f => f(G.now));
   L.bells.forEach((b, i) => { const g = got.has(i); tm.makeRotationY(G.now * 1.8 + i).setPosition(b.x, b.y + Math.sin(G.now * 2.2 + i) * .1, b.z); if (g) tm.scale(tmp.set(0, 0, 0)); bellM.setMatrixAt(i, tm); }); bellM.instanceMatrix.needsUpdate = true;
   if (Math.random() < dt * 9) { const c = S.chimneys[Math.floor(Math.random() * S.chimneys.length)]; if (c.distanceTo(cam.position) < 160) fx.add(c.x, c.y, c.z, .5, 1.5, .2, 5, .8, '#cfc6dd', { grow: 1.6, a: .28, drag: .1 }); }
@@ -452,9 +479,9 @@ function step(dt) {
   for (const z of L.zones) if (Math.abs(z.y - cam.position.y) < 40 && Math.random() < dt * 40) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * z.r; fx.add(z.x + Math.cos(a) * r, z.y, z.z + Math.sin(a) * r, 0, 9, 0, z.h / 8, .15, '#ffffff', { a: .6, drag: .15 }); }
   fx.update(dt);
   // light follows altitude
-  const h = G.st === 'play' ? clamp((cam.position.y - L.start.y) / (L.topY - L.start.y), 0, 1) : 0; G.day = (G.day ?? 0) + (h - (G.day ?? 0)) * damp(1.5, dt); setProgress(params.has('day') ? +params.get('day') : G.day); sun.color.copy(light.color); sun.intensity = light.i; hemi.color.copy(light.hs); hemi.groundColor.copy(light.hg); hemi.intensity = light.hi;
+  const h = G.st === 'play' || G.st === 'host' ? clamp((cam.position.y - L.start.y) / (L.topY - L.start.y), 0, 1) : 0; G.day = (G.day ?? 0) + (h - (G.day ?? 0)) * damp(1.5, dt); setProgress(params.has('day') ? +params.get('day') : G.day); sun.color.copy(light.color); sun.intensity = light.i; hemi.color.copy(light.hs); hemi.groundColor.copy(light.hg); hemi.intensity = light.hi;
   const day = params.has('day') ? +params.get('day') : G.day; if (Math.abs(day - envT) > .06) { envT = day; const n = pm.fromScene(envScene, 0, .1, 10); scene.environment = n.texture; envRT?.dispose(); envRT = n; }
-  const f = G.st === 'title' ? V(0, 30, 0) : G.st === 'play' ? me.pos : L.start, wide = G.st === 'title' ? 170 : 46, sc = sun.shadow.camera; if (sc.right !== wide) { sc.left = sc.bottom = -wide; sc.right = sc.top = wide; sc.far = wide * 5; sc.updateProjectionMatrix(); }
+  const f = G.st === 'title' ? V(0, 30, 0) : G.st === 'play' ? me.pos : G.st === 'host' ? cv.tgt : L.start, wide = G.st === 'title' ? 170 : G.st === 'host' ? 90 : 46, sc = sun.shadow.camera; if (sc.right !== wide) { sc.left = sc.bottom = -wide; sc.right = sc.top = wide; sc.far = wide * 5; sc.updateProjectionMatrix(); }
   const tx = wide * 2 / sun.shadow.mapSize.x * 8; sSnap.set(Math.round(f.x / tx) * tx, Math.round(f.y / tx) * tx, Math.round(f.z / tx) * tx); sun.target.position.copy(sSnap); sun.position.copy(sSnap).addScaledVector(light.dir, wide * 2.4);
   if (pool.length) { const l = S.lampPos.map(p => [p.distanceToSquared(f), p]).sort((a, b) => a[0] - b[0]); pool.forEach((p, i) => { if (l[i]) { p.position.copy(l[i][1]); p.position.y += .3; p.intensity = (13 - 3 * U.uNight.value) * (l[i][1].indoor ? .45 : 1) * (1 + Math.sin(G.now * 9 + i * 2) * .07) * clamp(1.4 - Math.sqrt(l[i][0]) / 30, 0, 1); } }); }
   cam.fov = cv.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); sky.position.copy(cam.position);
@@ -462,7 +489,7 @@ function step(dt) {
 
 // ---------- wiring ----------
 const on = (id, f) => $(id).addEventListener('click', f);
-on('b-solo', () => toSelect(false)); on('b-friends', () => toSelect(true)); on('b-ava', () => { audio.start(); startAva(); }); on('av-go', () => avaPause(false)); on('av-again', () => startAva()); on('av-back', leaveAva); on('b-set', () => { $('settings').classList.add('on'); audio.start(); }); on('p-set', () => $('settings').classList.add('on')); on('s-close', () => $('settings').classList.remove('on'));
+on('b-host', () => { G.st = 'hostin'; show('hostin'); $('hmsg').textContent = ''; if (!TOUCH) $('hpw').focus(); }); on('h-back', () => { G.st = 'title'; show('title'); }); $('hostform').addEventListener('submit', e => { e.preventDefault(); openHost(); }); on('h-quit', quit); on('b-solo', () => toSelect(false)); on('b-friends', () => toSelect(true)); on('b-ava', () => { audio.start(); startAva(); }); on('av-go', () => avaPause(false)); on('av-again', () => startAva()); on('av-back', leaveAva); on('b-set', () => { $('settings').classList.add('on'); audio.start(); }); on('p-set', () => $('settings').classList.add('on')); on('s-close', () => $('settings').classList.remove('on'));
 on('prev', () => pick(sel - 1)); on('next', () => pick(sel + 1)); on('s-back', () => { G.st = 'title'; show('title'); }); $('panel').addEventListener('submit', e => { e.preventDefault(); start(); }); on('m-cozy', () => setMode('cozy')); for (const n of [1, 2, 3]) on('m-l' + n, () => { setLevel(n); cfg.level = n; save(); audio.play('ui'); }); on('e-next', () => { setLevel(G.level + 1); cfg.level = G.level; save(); reset(); toast(`Level ${G.level}: ${LEVELS[G.level - 1].name}`, LEVELS[G.level - 1].blurb, 5200); if (!TOUCH) lock(); }); on('m-classic', () => setMode('classic'));
 on('p-go', () => { setPause(false); if (!TOUCH) lock(); }); on('p-reset', () => { setPause(false); reset(); if (!TOUCH) lock(); }); on('p-quit', () => { setPause(false); quit(); }); on('back', toLantern); on('b-race', race); on('p-race', race); on('e-race', race); on('e-stay', () => { $('end').classList.remove('on'); if (!TOUCH) lock(); }); on('e-again', () => { reset(); if (!TOUCH) lock(); }); on('e-quit', quit);
 on('e-emote', () => emote(2)); $('name').value = cfg.name; for (const [id, k] of [['r-music', 'music'], ['r-vol', 'vol'], ['r-sens', 'sens']]) { $(id).value = cfg[k]; $(id).addEventListener('input', () => { cfg[k] = +$(id).value; save(); audio.set(cfg.vol, cfg.music); }); }
