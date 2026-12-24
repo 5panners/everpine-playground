@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { buildLevel, treeColliders, REGIONS } from './level.js';
+import { buildLevel, treeColliders, LEVELS } from './level.js';
 import { World, Player } from './physics.js';
 import { ground, onIce, BOUND } from './terrain.js';
 import { U, setProgress, light, skyDome, snowfall, surface } from './materials.js';
-import { buildScenery } from './scenery.js';
+import { buildScenery, levelMeshes } from './scenery.js';
 import { insideHome } from './homes.js';
 import { Presents } from './presents.js';
 import { Rides } from './rides.js';
@@ -39,17 +39,17 @@ const sky = skyDome(); scene.add(sky); const pm = new THREE.PMREMGenerator(rende
 const pool = Array.from({ length: cfg.q ? 4 : 2 }, () => { const l = new THREE.PointLight('#ffab55', 0, 15, 1.7); scene.add(l); return l; });
 
 // ---------- world ----------
-const L = buildLevel(), S = buildScenery(scene, L, cfg.q), movers = [...L.movers, ...S.movers];
+let L = buildLevel(); const S = buildScenery(scene, L, cfg.q); let movers = [...L.movers, ...S.movers]; for (const c of L.cols) c.level = true;
 const world = new World([...L.cols, ...S.cols, ...treeColliders(L.HT)], movers, ground, L.zones); world.iceGround = onIce;
 const fx = new Particles(), flakes = snowfall(cfg.q === 2 ? 4500 : cfg.q ? 2600 : 1200); scene.add(fx.o, flakes);
 const presents = new Presents(scene, S.mat, S.homes), rides = new Rides(scene, S.mat, world, S.parking, L.HT);
 const nc = o => ({ ...o, nc: 1 }), bk = new Kit(); { const g = nc({ c: '#ffc23f', m: 1, r: .18, s: 0, e: .1 }); bk.sph(.3, g, [0, 0, 0]); bk.tor(.31, .035, g); bk.tor(.09, .03, g, [0, .36, 0], [Math.PI / 2, 0, 0]); bk.box([.06, .2, .1], nc({ c: '#4a2a10', s: 0 }), [0, -.22, .2], [.7, 0, 0]); for (const s of [-1, 1]) bk.sph(.12, nc({ c: '#d61f3a', r: .4, s: 0 }), [s * .13, .34, 0], [0, 0, s * .4], [1.2, .65, .4]); }
-const bellM = new THREE.InstancedMesh(bk.geometry(), surface(), L.bells.length); bellM.frustumCulled = false; scene.add(bellM); let got = new Set();
+const bellGeo = bk.geometry(), bellMat = surface(), bellsFor = n => { const m = new THREE.InstancedMesh(bellGeo, bellMat, n); m.frustumCulled = false; scene.add(m); return m; }; let bellM = bellsFor(L.bells.length), got = new Set();
 const ballK = new Kit(); ballK.sph(.16, nc({ c: '#ffffff', p: PAT.puff, r: .95 })); const ballM = new THREE.InstancedMesh(ballK.geometry(), S.mat, 48); ballM.frustumCulled = false; ballM.castShadow = true; scene.add(ballM); let balls = [];
 const blob = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, uniforms: { a: { value: .5 } }, vertexShader: 'varying vec2 v;void main(){v=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float a;varying vec2 v;void main(){float r=length(v);gl_FragColor=vec4(.06,.06,.2,a*smoothstep(1.,.35,r));}' })); blob.renderOrder = 4; scene.add(blob);
 
 // ---------- game state ----------
-const G = { st: 'title', multi: false, paused: false, t: 0, run: 0, running: false, done: false, falls: 0, peak: 0, best: 0, check: 0, region: -1, race: 0, mode: cfg.mode, rank: [] };
+const G = { st: 'title', multi: false, paused: false, t: 0, run: 0, running: false, done: false, falls: 0, peak: 0, best: 0, check: 0, region: -1, race: 0, mode: cfg.mode, level: 1, rank: [] };
 const me = new Player(); let hero = new Character(cfg.char, cfg.accents[cfg.char]); scene.add(hero.root); const audio = new Audio(); audio.vol = cfg.vol; audio.mus = cfg.music;
 const cv = { yaw: 0, pitch: .24, dist: 6.4, d: 6.4, pos: V(), tgt: V(), shake: 0, fov: 58 }; const remotes = new Map(); let net = null;
 const inp = { x: 0, z: 0, jump: false, held: false, sprint: false }, keys = new Set(); let locked = false, touch = { x: 0, y: 0, id: null };
@@ -68,11 +68,27 @@ function pick(i, wave = true) {
   const a = cfg.accents[c.id] ?? c.accent; $('acc').replaceChildren(...ACCENTS.map((x, j) => { const b = document.createElement('button'); b.type = 'button'; b.style.background = x; b.className = j === a ? 'on' : ''; b.setAttribute('aria-label', `Outfit colour ${j + 1}`); b.setAttribute('aria-pressed', j === a); b.onclick = () => { cfg.accents[c.id] = j; save(); reskin(sel); pick(sel); }; return b; }));
 }
 
+// ---------- the three climbs ----------
+const climbs = new Map([[1, { L, group: S.climb }]]), sceneLamps = S.lampPos;
+const lampsFor = () => S.lampPos = [...sceneLamps, ...L.lamps, ...L.fires]; lampsFor();
+function setLevel(n) {
+  n = LEVELS[n - 1] ? n : 1;
+  if (n !== G.level) {
+    endAct(false); climbs.get(G.level).group.visible = false;
+    let c = climbs.get(n); if (!c) { const l = buildLevel(n), group = levelMeshes(l, S.mat); scene.add(group); climbs.set(n, c = { L: l, group }); }
+    c.group.visible = true; L = c.L; G.level = n; movers = [...L.movers, ...S.movers]; world.setLevel(L.cols, movers, L.zones, wt());
+    scene.remove(bellM); bellM.dispose(); bellM = bellsFor(L.bells.length); got = new Set(); me.on = null; me.mantle = null; lampsFor(); net?.update({ lv: n, best: 0, done: 0, bells: 0 });
+  }
+  for (const b of document.querySelectorAll('[data-lv]')) b.setAttribute('aria-pressed', +b.dataset.lv === n);
+  $('levelline').textContent = LEVELS[n - 1].blurb; modeline();
+}
+const bestKey = mode => 'best.' + mode + (G.level > 1 ? '.' + G.level : '');
+
 // ---------- flow ----------
 function toSelect(multi) { G.multi = multi; G.st = 'select'; show('select'); $('pwrow').hidden = !multi; $('qrrow').hidden = !multi; if (multi) drawQr($('qr1')); $('go').textContent = multi ? 'Join the climb' : 'Start climbing'; $('msg').textContent = ''; audio.start(); audio.play('ui'); pick(sel, false); line[sel].play(1); const off = multi && !available(); $('offline').hidden = !off; $('go').disabled = off; if (!TOUCH && menus.mode !== 'pad') (multi && cfg.name ? $('pw') : $('name')).focus(); }
 function setMode(m) { G.mode = cfg.mode = m; save(); for (const k of ['cozy', 'classic']) { $('m-' + k).setAttribute('aria-pressed', m === k); } modeline(); }
-function modeline() { $('modeline').textContent = G.mode === 'cozy' ? `Seven lanterns save your progress. ${hint('Tap the arrow', 'Press R', 'Press Y')} to return to the last one.` : 'No lanterns, no mercy. If you fall, you fall.'; }
-const profile = () => ({ name: cfg.name || CAST[sel].name, char: cfg.char, accent: cfg.accents[cfg.char] ?? CAST[sel].accent, best: 0, done: 0, bells: 0 });
+function modeline() { $('modeline').textContent = G.mode === 'cozy' ? `${L.checks.length - 1} lanterns save your progress. ${hint('Tap the arrow', 'Press R', 'Press Y')} to return to the last one.` : 'No lanterns, no mercy. If you fall, you fall.'; }
+const profile = () => ({ name: cfg.name || CAST[sel].name, char: cfg.char, accent: cfg.accents[cfg.char] ?? CAST[sel].accent, best: 0, done: 0, bells: 0, lv: G.level });
 async function start() {
   cfg.name = $('name').value.trim().slice(0, 14); save();
   if (G.multi) {
@@ -106,7 +122,7 @@ const handlers = {
     const r = remotes.get(o.id); if (!r) return; const nums = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
     if (e.k === 'throw' && nums(e.p) && nums(e.v)) { r.ch.play(4); balls.push({ p: V(...e.p), v: V(...e.v).clampLength(0, 40), l: 4, own: o.id }); }
     else if (e.k === 'emote') r.ch.play(clamp(e.e | 0, 1, 3));
-    else if (e.k === 'race') countdown(e.mode === 'classic' ? 'classic' : 'cozy', o.name, clamp((+e.at || 0) - net.clock(), 200, 5000));
+    else if (e.k === 'race') countdown(e.mode === 'classic' ? 'classic' : 'cozy', o.name, clamp((+e.at || 0) - net.clock(), 200, 5000), e.lv | 0);
     else if (e.k === 'drop' && nums(e.p) && nums(e.v)) spawnDrop(V(...e.p), V(...e.v).clampLength(0, 30), Math.abs(e.t | 0) % 14);
     else if (e.k === 'ava') { if (G.st === 'play' && !G.done) startAva('gate', o.name); else if (G.st === 'ava') startAva('gate', o.name); }
     else if (e.k === 'av') { if (G.st === 'ava' && Array.isArray(e.d) && e.d.length === 4 && e.d.every(Number.isFinite)) ava.ghost(o.id, e.d, o); }
@@ -114,9 +130,9 @@ const handlers = {
     else if (e.k === 'done') { toast(`${o.name} reached the star`, fmt(+e.t || 0), 6000, 'gold'); audio.play('win'); burst(6); }
   }, error(e) { if (e.code === 'room-full') { toast('This room is full', 'Six climbers is the limit. Try another password.', 7000); if (!remotes.size) quit(); } else if (e.code === 'peer-connect-failed') toast('One friend could not connect', 'Their network may block direct connections.', 6000); else console.warn('net', e.code, e.message); },
 };
-function countdown(mode, who, ms) { G.mode = mode; G.race = performance.now() + ms; G.cd = 9; toast(`${who} started a race`, mode === 'classic' ? 'Classic rules: no lanterns' : 'Cozy rules: lanterns on'); reset(); setPause(false); }
-function race() { if (!net) return; const at = net.clock() + 4000; net.event({ k: 'race', at, mode: cfg.mode }); countdown(cfg.mode, 'You', 4000); if (!TOUCH) lock(); }
-function roster() { if (!net) return; const all = [{ name: cfg.name || hero.def.name, best: G.best, done: G.done ? G.run : 0, accent: cfg.accents[cfg.char] ?? hero.def.accent, me: 1 }, ...[...remotes.values()].map(r => r.o)]; $('mpn').textContent = `${all.length}/${MAX}`; $('mpl').replaceChildren(...all.sort((a, b) => (a.done || 1e9) - (b.done || 1e9) || b.best - a.best).map(o => { const li = document.createElement('li'), i = document.createElement('i'), n = document.createElement('span'), v = document.createElement('em'); i.style.background = ACCENTS[o.accent] || '#fff'; n.textContent = o.name; v.textContent = o.done ? fmt(o.done) : `${Math.round(o.best)} m`; if (o.me) li.className = 'me'; li.append(i, n, v); return li; })); }
+function countdown(mode, who, ms, level) { setLevel(level); G.mode = mode; G.race = performance.now() + ms; G.cd = 9; toast(`${who} started a race`, mode === 'classic' ? 'Classic rules: no lanterns' : 'Cozy rules: lanterns on'); reset(); setPause(false); }
+function race() { if (!net) return; const at = net.clock() + 4000; net.event({ k: 'race', at, mode: cfg.mode, lv: G.level }); countdown(cfg.mode, 'You', 4000, G.level); if (!TOUCH) lock(); }
+function roster() { if (!net) return; const all = [{ name: cfg.name || hero.def.name, lv: G.level, best: G.best, done: G.done ? G.run : 0, accent: cfg.accents[cfg.char] ?? hero.def.accent, me: 1 }, ...[...remotes.values()].map(r => r.o)]; $('mpn').textContent = `${all.length}/${MAX}`; $('mpl').replaceChildren(...all.sort((a, b) => (a.done || 1e9) - (b.done || 1e9) || b.best - a.best).map(o => { const li = document.createElement('li'), i = document.createElement('i'), n = document.createElement('span'), v = document.createElement('em'); i.style.background = ACCENTS[o.accent] || '#fff'; n.textContent = o.name; v.textContent = (o.done ? fmt(o.done) : `${Math.round(o.best)} m`) + ((o.lv || 1) !== G.level ? ` (level ${o.lv || 1})` : ''); if (o.me) li.className = 'me'; li.append(i, n, v); return li; })); }
 function throwBall() { if (G.st !== 'play' || G.paused || G.ride || G.act || G.now - (G.lt || 0) < .45) return; G.lt = G.now; hero.play(4); me.yaw = cv.yaw; audio.play('throw'); const f = V(Math.sin(cv.yaw) * Math.cos(cv.pitch - .2), -Math.sin(cv.pitch - .2) + .04, Math.cos(cv.yaw) * Math.cos(cv.pitch - .2)), p = me.pos.clone().add(V(0, 1.05, 0)).addScaledVector(f, .6), v = f.multiplyScalar(23).addScaledVector(me.vel, .5); balls.push({ p, v, l: 4, own: 'me' }); net?.event({ k: 'throw', p: p.toArray(), v: v.toArray() }); }
 function emote(e) { if (G.st === 'play') { hero.play(e); net?.event({ k: 'emote', e }); } }
 function burst(n) { for (let i = 0; i < n; i++) setTimeout(() => { const a = Math.random() * 6.28, r = 16 + Math.random() * 22, p = V(Math.cos(a) * r, L.topY + 8 + Math.random() * 20, Math.sin(a) * r); fx.firework(p, ['#ff5a5a', '#ffd35e', '#6be08f', '#6fb4ff', '#ff8fd0'][i % 5]); if (me.pos.y > L.topY - 90) audio.play('boom'); }, i * 420 + Math.random() * 200); }
@@ -262,7 +278,7 @@ function actUpdate(dt) {
 const isOn = id => $(id).classList.contains('on');
 const menus = new Menus({
   layer: () => isOn('settings') ? $('settings') : isOn('avaend') ? $('avaend') : isOn('end') ? $('end') : isOn('pause') ? $('pause') : G.st === 'title' ? $('title') : G.st === 'select' ? $('select') : null,
-  first: (root, all) => ({ title: $('b-solo'), select: $('go').disabled ? $('s-back') : $('go'), pause: $('p-go'), end: $('e-stay'), avaend: $('av-go').hidden ? $('av-again') : $('av-go'), settings: root.querySelector('[data-q][aria-pressed="true"]') }[root.id] || all[0]),
+  first: (root, all) => ({ title: $('b-solo'), select: $('go').disabled ? $('s-back') : $('go'), pause: $('p-go'), end: $('e-next').hidden ? $('e-stay') : $('e-next'), avaend: $('av-go').hidden ? $('av-again') : $('av-go'), settings: root.querySelector('[data-q][aria-pressed="true"]') }[root.id] || all[0]),
   back: root => { const id = { settings: 's-close', pause: 'p-go', end: 'e-stay', select: 's-back', avaend: G.paused ? 'av-go' : 'av-back' }[root.id]; if (id) $(id).click(); },
   cycle: d => { if (G.st === 'select') pick(sel + d); },
   onPad: () => { G.hintKey = null; if (G.mode) modeline(); },
@@ -352,7 +368,7 @@ function playUpdate(dt, t) {
   } me.events.length = 0; if (me.pos.y > G.peak) G.peak = me.pos.y; if (me.inWind) { G.peak = me.pos.y; if (Math.random() < dt * 30) fx.add(me.pos.x + (Math.random() - .5) * 2, me.pos.y - 1, me.pos.z + (Math.random() - .5) * 2, 0, 11, 0, .7, .12, '#dff2ff', { a: .7 }); }
   const a = alt(); if (a > G.best && !G.ride && !G.act) { G.best = a; if (net && a - (G.sent || 0) > 5) { G.sent = a; } }
   const on = me.on; if (me.grounded && on && on.step >= 0) {
-    const st = L.steps[on.step]; if (st && st.region > G.region) { G.region = st.region; const g = REGIONS[st.region]; $('rn').textContent = g.name; $('rs').textContent = g.sub; const c = $('region'); c.classList.remove('go'); c.offsetWidth; c.classList.add('go'); audio.setZone(Math.min(3, st.region >> 1)); }
+    const st = L.steps[on.step]; if (st && st.region > G.region) { G.region = st.region; const g = L.regions[st.region]; $('rn').textContent = g.name; $('rs').textContent = g.sub; const c = $('region'); c.classList.remove('go'); c.offsetWidth; c.classList.add('go'); audio.setZone(Math.min(3, st.region >> 1)); }
     if (G.mode === 'cozy') { let c = G.check; for (let i = c + 1; i < L.checks.length; i++) if (on.step >= L.checks[i].step) c = i; if (c > G.check) { G.check = c; toast('Lantern lit', hint('Tap the arrow to come back here', 'Press R to come back here', 'Press Y to come back here'), 2600, 'gold'); audio.play('check'); fx.spark(L.checks[c].pos, 24, '#ffb45a', 4); } }
     if (on.step === L.steps.length - 1 && !G.done) finish();
   }
@@ -375,15 +391,15 @@ function playUpdate(dt, t) {
 // sit the climber on the saddle
 function seat(o, v) { const back = v.type === 'balloon' ? 0 : v.type === 'plane' ? .25 : .35, up = v.type === 'balloon' ? .2 : v.type === 'plane' ? .42 : .5; o.position.set(v.pos.x - Math.sin(v.yaw) * back, v.pos.y + up, v.pos.z - Math.cos(v.yaw) * back); o.rotation.x = v.type === 'sled' ? v.pitch : 0; }
 function finish() {
-  G.done = true; G.doneAt = G.now; hero.play(3); audio.play('win'); burst(12); const k = 'best.' + G.mode, old = store.get(k, 0), rec = !old || G.run < old; if (rec) store.set(k, G.run);
-  $('e-time').textContent = fmt(G.run); $('e-bells').textContent = `${got.size}/${L.bells.length}`; $('e-falls').textContent = G.falls; $('e-best').textContent = rec ? 'Your best climb yet.' : `Your best is ${fmt(old)}.`; $('e-race').hidden = !net; net?.event({ k: 'done', t: G.run }); net?.update({ best: G.best, done: G.run, bells: got.size }); roster();
+  G.done = true; G.doneAt = G.now; hero.play(3); audio.play('win'); burst(12); const k = bestKey(G.mode), old = store.get(k, 0), rec = !old || G.run < old; if (rec) store.set(k, G.run);
+  $('e-time').textContent = fmt(G.run); $('e-bells').textContent = `${got.size}/${L.bells.length}`; $('e-falls').textContent = G.falls; $('e-best').textContent = rec ? 'Your best climb yet.' : `Your best is ${fmt(old)}.`; $('e-race').hidden = !net; $('e-next').hidden = G.level >= LEVELS.length; $('e-next').textContent = `Climb level ${G.level + 1}: ${LEVELS[G.level]?.name}`; $('e-title').textContent = G.level < LEVELS.length ? 'You reached the star!' : 'You beat all the odds!'; net?.event({ k: 'done', t: G.run }); net?.update({ best: G.best, done: G.run, bells: got.size }); roster();
   setTimeout(() => { if (G.st === 'play' && G.done) { $('end').classList.add('on'); document.exitPointerLock?.(); } }, 5200);
 }
 function remoteUpdate(dt) {
   const now = performance.now() / 1000; for (const r of remotes.values()) {
-    const b = r.buf; if (!b.length) continue; const t = now - r.dl - .13; let i = b.length - 1; while (i > 0 && b[i][0] > t) i--; const A = b[i], B = b[Math.min(i + 1, b.length - 1)], f = A === B ? 0 : clamp((t - A[0]) / Math.max(.001, B[0] - A[0]), 0, 1), l = j => A[j] + (B[j] - A[j]) * f, m = A[8] >= 0 && A[8] === B[8] ? L.movers[A[8]] : null, prev = r.pos.clone();
+    const b = r.buf; if (!b.length) continue; const t = now - r.dl - .13; let i = b.length - 1; while (i > 0 && b[i][0] > t) i--; const A = b[i], B = b[Math.min(i + 1, b.length - 1)], f = A === B ? 0 : clamp((t - A[0]) / Math.max(.001, B[0] - A[0]), 0, 1), l = j => A[j] + (B[j] - A[j]) * f, other = (r.o?.lv || 1) !== G.level, m = !other && A[8] >= 0 && A[8] === B[8] ? L.movers[A[8]] : null, prev = r.pos.clone();
     if (m) r.pos.set(l(9), l(10), l(11)).applyMatrix4(m.mat); else r.pos.set(l(1), l(2), l(3)); let dy = B[4] - A[4]; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const fl = A[7];
-    r.ch.root.visible = true; r.ch.root.rotation.order = 'YXZ'; r.ch.root.position.copy(r.pos);
+    r.ch.root.visible = !other || r.pos.y - L.start.y < 4; if (!r.ch.root.visible) { freeRide(r); r.tag.style.display = 'none'; r.col.y = -999; r.col.inv[7] = 999; if (r.o) r.o.now = r.pos.y - L.start.y; continue; } r.ch.root.rotation.order = 'YXZ'; r.ch.root.position.copy(r.pos);
     const v = fl & 8 ? rides.list[A[9]] : null; if (r.ride !== v) freeRide(r);
     if (v && v.rider !== 'me') { r.ride = v; v.rider = r.id; v.pos.copy(r.pos); v.yaw = A[4] + dy * f; v.speed = A[10]; v.grounded = r.pos.y - ground(r.pos.x, r.pos.z) < .3; rides.place(v); seat(r.ch.root, v); } else r.ch.root.rotation.x = 0;
     r.ch.update(dt, { ride: !!v && v.type !== 'balloon' || !!(fl & 16), speed: v ? 0 : l(5), grounded: !!(fl & 1), vy: l(6), mantle: !!(fl & 2), wind: !!(fl & 4), yaw: A[4] + dy * f }); if (r.ch.stepped) fx.puff(r.pos, 1, .6, .15);
@@ -447,7 +463,7 @@ function step(dt) {
 // ---------- wiring ----------
 const on = (id, f) => $(id).addEventListener('click', f);
 on('b-solo', () => toSelect(false)); on('b-friends', () => toSelect(true)); on('b-ava', () => { audio.start(); startAva(); }); on('av-go', () => avaPause(false)); on('av-again', () => startAva()); on('av-back', leaveAva); on('b-set', () => { $('settings').classList.add('on'); audio.start(); }); on('p-set', () => $('settings').classList.add('on')); on('s-close', () => $('settings').classList.remove('on'));
-on('prev', () => pick(sel - 1)); on('next', () => pick(sel + 1)); on('s-back', () => { G.st = 'title'; show('title'); }); $('panel').addEventListener('submit', e => { e.preventDefault(); start(); }); on('m-cozy', () => setMode('cozy')); on('m-classic', () => setMode('classic'));
+on('prev', () => pick(sel - 1)); on('next', () => pick(sel + 1)); on('s-back', () => { G.st = 'title'; show('title'); }); $('panel').addEventListener('submit', e => { e.preventDefault(); start(); }); on('m-cozy', () => setMode('cozy')); for (const n of [1, 2, 3]) on('m-l' + n, () => { setLevel(n); cfg.level = n; save(); audio.play('ui'); }); on('e-next', () => { setLevel(G.level + 1); cfg.level = G.level; save(); reset(); toast(`Level ${G.level}: ${LEVELS[G.level - 1].name}`, LEVELS[G.level - 1].blurb, 5200); if (!TOUCH) lock(); }); on('m-classic', () => setMode('classic'));
 on('p-go', () => { setPause(false); if (!TOUCH) lock(); }); on('p-reset', () => { setPause(false); reset(); if (!TOUCH) lock(); }); on('p-quit', () => { setPause(false); quit(); }); on('back', toLantern); on('b-race', race); on('p-race', race); on('e-race', race); on('e-stay', () => { $('end').classList.remove('on'); if (!TOUCH) lock(); }); on('e-again', () => { reset(); if (!TOUCH) lock(); }); on('e-quit', quit);
 on('e-emote', () => emote(2)); $('name').value = cfg.name; for (const [id, k] of [['r-music', 'music'], ['r-vol', 'vol'], ['r-sens', 'sens']]) { $(id).value = cfg[k]; $(id).addEventListener('input', () => { cfg[k] = +$(id).value; save(); audio.set(cfg.vol, cfg.music); }); }
 document.querySelectorAll('[data-q]').forEach(b => { const paint = () => document.querySelectorAll('[data-q]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.q === cfg.q)); paint(); b.onclick = () => { cfg.q = +b.dataset.q; save(); paint(); post.quality(cfg.q); adapt.low = 0; res = 1; ceil = 1; good = 0; rose = false; resize(); $('qnote').hidden = cfg.q === q0; }; });
@@ -458,13 +474,13 @@ if (TOUCH) document.body.classList.add('touch'); for (const k of ['cozy', 'class
     const P = []; for (let i = 6; i < w; i += 3) { let run = 0; for (let j = 40; j < h - 40; j++) { const a = d[(j * w + i) * 4 + 3] > 128; if (a) { if (run > 26 || j === 40) { let k = j; while (k < h && d[(k * w + i) * 4 + 3] > 128) k++; if (k - j > 18) P.push([i, j]); } run = 0; } else run++; } } const R = i => 9 + 5 * Math.sin(i * .05) + 3.5 * Math.sin(i * .17 + 1); for (const [col, o] of [['#b9c8f2', 6], ['#ffffff', -1]]) { x.fillStyle = col; for (const [i, j] of P) { x.beginPath(); x.arc(i, j - 1 + o, R(i), 0, 7); x.fill(); } }
     x.font = '112px "Lilita One", sans-serif'; x.textAlign = 'center'; x.lineWidth = 22; x.strokeStyle = '#14503a'; x.shadowColor = 'rgba(20,14,60,.45)'; x.shadowBlur = 20; x.shadowOffsetY = 8; x.strokeText('PLAYGROUND', w / 2, 362); x.shadowColor = 'transparent'; x.fillStyle = '#ffd35e'; x.fillText('PLAYGROUND', w / 2, 362); };
   paint(); document.fonts?.load('236px "Lilita One"').then(paint).catch(() => { }); }
-setMode(cfg.mode); pick(sel, false); post.quality(cfg.q); resize(); show('title'); 
-const snap = () => G.st === 'play' && !G.multi ? { pos: me.pos.toArray(), yaw: cv.yaw, run: G.run, running: G.running, done: G.done, falls: G.falls, check: G.check, best: G.best, bells: [...got], presents: presents.list.filter(p => p.t >= 0).map(p => [p.i, p.toy]) } : {};
+setMode(cfg.mode); setLevel(cfg.level | 0 || 1); pick(sel, false); post.quality(cfg.q); resize(); show('title'); 
+const snap = () => G.st === 'play' && !G.multi ? { pos: me.pos.toArray(), yaw: cv.yaw, level: G.level, run: G.run, running: G.running, done: G.done, falls: G.falls, check: G.check, best: G.best, bells: [...got], presents: presents.list.filter(p => p.t >= 0).map(p => [p.i, p.toy]) } : {};
 function restore(d) {
-  if (!Array.isArray(d?.pos)) return; G.multi = false; start(); me.reset(V(...d.pos), d.yaw); cv.yaw = d.yaw; cv.pos.copy(me.pos); G.peak = me.pos.y;
+  if (!Array.isArray(d?.pos)) return; G.multi = false; setLevel(d.level | 0 || 1); start(); me.reset(V(...d.pos), d.yaw); cv.yaw = d.yaw; cv.pos.copy(me.pos); G.peak = me.pos.y;
   Object.assign(G, { run: d.run, running: d.running, done: d.done, falls: d.falls, check: d.check, best: d.best }); got = new Set(d.bells); for (const [i, toy] of d.presents || []) { const p = presents.list[i]; if (p) { p.toy = toy; presents.open(p, true); } } hud(true);
   addEventListener('pointerdown', () => audio.start(), { once: true }); addEventListener('keydown', () => audio.start(), { once: true });
 }
 window.claude?.hot?.snapshot?.(snap);
-window.__game = { menus, balance, mountBall, fishing, park, startAct, endAct, avaLib: { line: piste, LENGTH }, dropPresent, startAva, leaveAva, gatePos, D, get ava() { return ava; }, presents, rides, S, interact, snap, restore, G, me, L, cv, world, cam, step, remotes, inp, reset, start, toSelect, cfg, renderer, post, get net() { return net; }, get hero() { return hero; }, render: () => post.render(.016) };
+window.__game = { setLevel, get level() { return G.level; }, menus, balance, mountBall, fishing, park, startAct, endAct, avaLib: { line: piste, LENGTH }, dropPresent, startAva, leaveAva, gatePos, D, get ava() { return ava; }, presents, rides, S, interact, snap, restore, G, me, get L() { return L; }, cv, world, cam, step, remotes, inp, reset, start, toSelect, cfg, renderer, post, get net() { return net; }, get hero() { return hero; }, render: () => post.render(.016) };
 setTimeout(() => { step(.016); try { renderer.compile(scene, cam); } catch { /* compiled on first draw */ } post.render(.016); $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 900); if (!params.has('manual')) requestAnimationFrame(t => { last = t; frame(t); }); document.body.dataset.ready = 1; if (window.claude?.hot?.ready) window.claude.hot.ready(restore); else restore(window.claude?.hot?.data); }, 60);

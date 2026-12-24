@@ -6,6 +6,17 @@ Play: https://5panners.github.io/everpine-playground/
 
 `dist/everpine-playground.html` is the whole game in one file. Open it in a browser, or put it on any static host.
 
+## Three levels
+All three go up the same tree to the same star. Pick one on the character screen, or press **Climb level 2/3** after reaching the star. Each keeps its own best times.
+
+| Level | Jumps | Lanterns |
+|---|---|---|
+| 1 Everpine | the original climb | 7 |
+| 2 Frostbite | longer and higher, smaller ledges, quicker rides | 3 |
+| 3 Midnight | tiny ledges, very fast rides | 2 |
+
+In multiplayer, friends can be on different levels: they show in the list, but not up each other's routes. Starting a race brings everyone to your level.
+
 ## Multiplayer
 Up to 6 players. Everyone opens the file, chooses **Climb with friends** and types the same password. Browsers connect directly over WebRTC. The password names the room and encrypts the handshake. Public Nostr relays (through the Trystero library) introduce the browsers, and no game data passes through them. There is no TURN server, so a player behind a strict corporate or mobile network may fail to connect.
 
@@ -20,7 +31,7 @@ node test/smoke.mjs      # plays through the UI (needs Playwright)
 node test/net.mjs        # six browsers over real WebRTC with a local relay
 node test/views.mjs OUTDIR title sel start top   # renders named views
 ```
-Level layout lives in `REGIONS` in `src/level.js`. After changing it, run `reach.mjs`.
+Level 1's route is `REGIONS` in `src/level.js`; levels 2 and 3 are in `src/levels.js`. After changing any, run `reach.mjs` (or `reach.mjs 3` for one level).
 
 ## Village and snowmobiles
 - Every house at ground level is open. Walk in and press **E** (tap the button on a phone, LB on a gamepad) to unwrap its present.
@@ -34,7 +45,7 @@ Level layout lives in `REGIONS` in `src/level.js`. After changing it, run `reach
 - **Playground:** swings, slide, seesaw and roundabout, by the other signpost.
 - **Snowball balance:** jump onto the giant snowball by the playground and steer toward the way you're tipping.
 
-Tests: `node test/<name>.mjs` for reach, smoke, touch, camera, net, homes, extras, fun, pad and flicker.
+Tests: `node test/<name>.mjs` for reach, smoke, touch, camera, net, homes, extras, fun, pad, flicker and levels.
 
 ## Controller and keyboard
 Every screen works without a mouse. **Controller:** stick or D-pad moves the highlight, A chooses, B goes back, LB/RB change character, and A on a text field opens an on-screen keyboard. In game: A jumps (hold to climb or reel), LB interacts, X throws or drops, Y returns to the lantern, View starts a race, Start pauses. **Keyboard:** arrows or WASD move, Enter or Space chooses, Esc goes back.

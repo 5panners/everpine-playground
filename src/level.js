@@ -3,10 +3,12 @@
 import * as THREE from 'three';
 import { Kit, PAT, rigid, rng } from './kit.js';
 import { ground } from './terrain.js';
+import { C } from './palette.js';
+import { FROST, MIDNIGHT } from './levels.js';
 
 const { candy, wood, dots, stripes, plaid, knit, ice, mint, ginger, stone, light, pages, window: win, shingle, puff, flakes } = PAT;
 const PI = Math.PI;
-export const C = { red: '#d61f3a', green: '#157a49', gold: '#ffbe3d', cream: '#fff1d6', pink: '#ff8fb8', mint: '#7fe3c4', blue: '#3f8fe8', navy: '#24408e', choc: '#55291a', ging: '#b86a2c', wood: '#8f5b34', dark: '#5b3823', white: '#fdfbff', lilac: '#b79bff', ice: '#a9dcff', orange: '#ff9238', teal: '#1fa3a3' };
+export { C };
 const GOLD = { c: C.gold, m: 1, r: .24, s: 0 }, SILVER = { c: '#e6ecff', m: 1, r: .2, s: 0 }, WOOD = { c: C.wood, c2: C.dark, p: wood, r: .8 }, SNOW = { c: '#ffffff', p: puff, r: .95, s: 1 };
 const CANDY = { c: C.white, c2: C.red, p: candy, r: .22, s: .35 }, GLOW = { c: '#ffd27a', e: .55, s: 0, r: .5 };
 const nc = o => ({ ...o, nc: 1 });
@@ -223,21 +225,38 @@ export const REGIONS = [
 export const START_ANGLE = -1.27;
 export const treeR = (y, HT) => 3 + 44 * Math.pow(Math.max(0, 1 - y / HT), .95);
 
-export function buildLevel() {
-  let HT = 300, out;
-  for (let pass = 0; pass < 3; pass++) { out = lay(HT); HT = out.topY + 9; }
+export const LEVELS = [
+  { name: 'Everpine', blurb: 'The first climb.', regions: REGIONS },
+  { name: 'Frostbite', blurb: 'Longer jumps, smaller ledges, quicker rides.', regions: FROST },
+  { name: 'Midnight', blurb: 'For experts. Tiny ledges and very fast rides.', regions: MIDNIGHT },
+];
+
+// The tree is sized by the first climb. The others are stretched to finish at the same star.
+// The tree is very tall for a route with long jumps, so lengthen each section with more of its own ordinary
+// footholds. Bounces, updrafts and rides come in set pieces, which are left alone.
+const plain = s => s[3] > .65 && s[3] < 2.5 && s[2] >= 1.8 && !s[1].b;
+const stretch = (route, every) => route.map(rg => { const spare = rg.route.filter(plain); let n = 0; return { ...rg, route: rg.route.flatMap(s => plain(s) && ++n % every === 0 ? [s, spare[(n + (spare.length >> 1)) % spare.length].slice(0, 4)] : [s]) }; });
+
+let first;
+export function buildLevel(n = 1) {
+  if (!first) { let HT = 300; for (let pass = 0; pass < 3; pass++) { first = lay(HT, REGIONS); HT = first.topY + 9; } }
+  if (n === 1) return first;
+  const regions = stretch(LEVELS[n - 1].regions, n === 2 ? 2 : 2); let k = 1, out;
+  for (let pass = 0; pass < 3; pass++) { out = lay(first.HT, regions, k); k += (first.topY - out.topY) / out.scalable; }
+  out.start = first.start; out.startYaw = first.startYaw; out.checks[0] = first.checks[0];
   return out;
 }
 
-function lay(HT) {
+function lay(HT, route, upK = 1) {
   const cols = [], movers = [], steps = [], chunks = [], bells = [], checks = [], zones = [], glass = [], regions = [], lamps = [], fires = [], R = rng(77);
-  let th = START_ANGLE, y = 0, side = 0, idx = 0, x0 = 0;
+  let th = START_ANGLE, y = 0, side = 0, idx = 0, x0 = 0, scalable = 0;
   const pathR = yy => treeR(yy, HT) + 7.5;
   y = ground(Math.cos(th) * pathR(0), Math.sin(th) * pathR(0)) + 1.5;
   const place = (name, opt, gap, up, drift, region) => {
     const k = new Kit(); k.step = idx; k.glass = []; k.zones = [];
     // measure first (build at the origin), then place using the middle of the prop as the tangent point
     const dummy = new Kit(); dummy.glass = []; dummy.zones = []; dummy.mover = () => { const d = new Kit(); d.mover = dummy.mover; return d; };
+    if (typeof opt?.p === 'string') opt = { ...opt, p: PAT[opt.p] };
     const info = P[name](dummy, opt || {});
     side = side * .6 + (drift || 0) * 1.6; y += up || 0;
     const r = pathR(y) + side, L = info.L;
@@ -262,22 +281,23 @@ function lay(HT) {
     } else if (idx % 7 === 3 && !mv && L > 4) bells.push(W([L * .5, dy + 1.1, .9]));
     idx++;
   };
-  REGIONS.forEach((rg, i) => {
-    const y0 = y; if (i > 0) place('rest', { name: rg.name, i }, 1.9, 1, 0, i);
-    rg.route.forEach(s => place(s[0], s[1], s[2], s[3], s[4], i));
+  route.forEach((rg, i) => {
+    // the first climb has a lantern deck at every region; the others only where the route says
+    const y0 = y; if (i > 0 && (route === REGIONS || rg.rest)) place('rest', { name: rg.name, i }, 1.9, 1, 0, i);
+    rg.route.forEach(s => { let up = s[3]; if (up > .65 && up < 2.5) { scalable += up; up *= upK; } place(s[0], s[1], s[2], up, s[4], i); });
     regions.push({ name: rg.name, sub: rg.sub, y0: i ? y0 : -9, i });
   });
   // summit: a ring deck around the tip of the tree
   y += 1.4; const topY = y, k = new Kit(); k.step = idx; const r = pathR(y) + side; th -= 1.9 / r;
   const rr = r - .2; k.cyl(rr, .7, { ...SNOW, seg: 48, rad: .3 }, [0, y - .35, 0]); k.cyl(rr + .1, .4, { c: C.gold, m: 1, r: .28, s: 0, seg: 48 }, [0, y - .78, 0]); k.cyl(1.6, 5.4, { c: C.red, c2: '#8c1029', p: mint, k: .22, r: .6, s: 0, seg: 40, rt: rr - .5, nc: 1 }, [0, y - 3.6, 0]); k.tor(rr * .62, .12, nc(GOLD), [0, y - 3.3, 0]); (k.lamps ||= []); for (let j = 0; j < 40; j++) k.sph(.17, nc({ c: j % 3 ? '#ffd98a' : '#ff6a5a', p: light, e: 1, s: 0 }), [Math.cos(j / 40 * PI * 2) * (rr + .16), y - .78, Math.sin(j / 40 * PI * 2) * (rr + .16)]);
   for (let i = 0; i < 14; i++) { const a = i / 14 * PI * 2, d = Math.atan2(Math.sin(a - th), Math.cos(a - th)); if (Math.abs(d) < .35) continue; k.cyl(.12, 1, { ...CANDY, k: 2 }, [Math.cos(a) * (rr - .4), y + .5, Math.sin(a) * (rr - .4)]); k.sph(.2, nc({ c: i % 2 ? '#ffd27a' : '#ff8fa8', e: .9, s: 0 }), [Math.cos(a) * (rr - .4), y + 1.1, Math.sin(a) * (rr - .4)]); }
-  steps.push({ i: idx, name: 'summit', region: 7, enter: new THREE.Vector3(Math.cos(th - .1) * (rr - 1.4), y, Math.sin(th - .1) * (rr - 1.4)), exit: new THREE.Vector3(0, y, 0), way: [], top: y, L: 4 });
+  steps.push({ i: idx, name: 'summit', region: route.length - 1, enter: new THREE.Vector3(Math.cos(th - .1) * (rr - 1.4), y, Math.sin(th - .1) * (rr - 1.4)), exit: new THREE.Vector3(0, y, 0), way: [], top: y, L: 4 });
   cols.push(...k.cols); chunks.push({ n: 1, kits: [k] });
   for (const c of checks) if (c.region === 0) c.pos.y += .1;
   const s0 = steps[0]; const start = s0.enter.clone(), dir = new THREE.Vector3().setFromMatrixColumn(s0.base, 0);
   start.addScaledVector(dir, -9); start.y = ground(start.x, start.z);
   checks.unshift({ pos: start, region: 0, step: -1 });
-  return { cols, movers, steps, chunks, bells, checks, zones, glass, regions, lamps, fires, topY, HT, start, startYaw: Math.atan2(dir.x, dir.z), treeColliders: null };
+  return { cols, movers, steps, chunks, bells, checks, zones, glass, regions, lamps, fires, topY, HT, scalable, start, startYaw: Math.atan2(dir.x, dir.z), treeColliders: null };
 }
 
 // The tree itself: solid cones per tier so nobody walks through it.

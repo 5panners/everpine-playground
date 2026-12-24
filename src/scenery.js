@@ -9,7 +9,7 @@ import { house } from './homes.js';
 const vr = (y, HT) => { const base = Math.log(1 + (HT - y) / 60) * 5.2, f = base - Math.floor(base); return treeR(y, HT) * (.66 + .34 * f * f) - .6; }; // skirts: each tier flares out, then tucks in
 const nc = o => ({ ...o, nc: 1 }), PI = Math.PI;
 export function buildScenery(scene, level, q) {
-  const mat = surface(), out = { cols: [], movers: [], update: [], mat, chimneys: [], lampPos: [...level.lamps, ...level.fires], homes: [], parking: [] };
+  const mat = surface(), out = { cols: [], movers: [], update: [], mat, chimneys: [], lampPos: [], homes: [], parking: [] };
   const add = (kit, cast = true) => { const m = new THREE.Mesh(kit.geometry(), mat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); return m; };
   const glow = []; const gl = (p, c, s, w = 1, k = 1) => glow.push({ p, c: new THREE.Color(c).multiplyScalar(k), s, w });
 
@@ -89,14 +89,22 @@ export function buildScenery(scene, level, q) {
     out.update.push(t => { star.rotation.y = t * .5; star.position.y = level.topY + 8 + Math.sin(t) * .25; });
   }
   // ---- level
-  for (const ch of level.chunks) { const m = new Kit(); for (const q of ch.kits) { const b = m.pos.length / 3; for (const f of ['pos', 'nor', 'loc', 'c1', 'c2', 'mt']) { const s = q[f], d = m[f]; for (let i = 0; i < s.length; i++) d.push(s[i]); } for (const i of q.idx) m.idx.push(i + b); } add(m); }
-  for (const mv of level.movers) { const g = mv.kit; if (!g.idx.length) continue; const m = new THREE.Mesh(g.geometry(), mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); mv.mesh = m; }
-  { const gm = glass(); for (const g of level.glass) { const m = new THREE.Mesh(new THREE.SphereGeometry(g.r, 40, 28), gm); m.applyMatrix4(g.m); m.renderOrder = 6; scene.add(m); } }
-  for (const l of level.lamps) gl(l, '#ffb45a', 1.3, .15, .8); for (const l of level.fires) gl(l, '#ff8a3a', 2.4, .5, .8);
+  out.climb = levelMeshes(level, mat); scene.add(out.climb);
   // flying sleighs circle the tree, just for show
   for (const [Rr, y, T, ph] of [[84, 110, 105, 0], [58, 205, 75, 2.4]]) { const g = new Kit(); g.push([0, 0, 0], [0, PI / 2, 0]); g.box([3.4, 1, 1.7], nc({ c: C.red, r: .3 }), [-1, 0, 0]); g.box([.3, 1.7, 1.7], nc({ c: C.red, r: .3 }), [-2.6, .6, 0]); g.sph(1, nc({ c: '#9a6a3c', c2: C.dark, p: PAT.knit }), [-1.6, 1, 0]); for (const z of [-.8, .8]) g.tube([[-3, -.9, z], [0, -.9, z], [1.4, -.4, z]], .09, nc({ c: C.gold, m: 1, r: .3 }), 12); for (let i = 0; i < 4; i++) reindeer(g, [2.6 + i * 2.1, -.4, 0], i === 3); g.pop(); const m = new THREE.Mesh(g.geometry(), mat); m.matrixAutoUpdate = false; m.castShadow = false; m.scale.setScalar(1); scene.add(m); out.movers.push({ base: new THREE.Matrix4(), a: { type: 'orbit', R: -Rr, y, T, ph, wave: 5 }, cols: [], mesh: m, trail: '#ffd98a' }); }
   scene.add(out.glow = glows(glow));
   // sea of cloud round the valley, open in the middle
   { const l = [], n = q === 0 ? 60 : q === 1 ? 120 : 190; for (let i = 0; i < n; i++) { const a = R() * PI * 2, r = 330 + Math.pow(R(), .8) * 900; l.push({ x: Math.cos(a) * r, y: 112 + (R() - .5) * 26 + r * .02, z: Math.sin(a) * r, s: 55 + R() * 80 }); } for (let i = 0; i < n * .1; i++) { const a = R() * PI * 2, r = 85 + R() * 60; l.push({ x: Math.cos(a) * r, y: 90 + R() * 120, z: Math.sin(a) * r, s: 14 + R() * 16 }); } l.sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z)); scene.add(clouds(l)); }
   return out;
+}
+
+// Everything that belongs to one climb, so that another can take its place.
+export function levelMeshes(level, mat) {
+  const g = new THREE.Group(), add = m => { m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  for (const ch of level.chunks) { const m = new Kit(); for (const q of ch.kits) { const b = m.pos.length / 3; for (const f of ['pos', 'nor', 'loc', 'c1', 'c2', 'mt']) { const s = q[f], d = m[f]; for (let i = 0; i < s.length; i++) d.push(s[i]); } for (const i of q.idx) m.idx.push(i + b); } add(new THREE.Mesh(m.geometry(), mat)).matrixAutoUpdate = false; }
+  for (const mv of level.movers) { const k = mv.kit; if (!k.idx.length) continue; mv.mesh = add(new THREE.Mesh(k.geometry(), mat)); mv.mesh.matrixAutoUpdate = false; }
+  const gm = glass(); for (const b of level.glass) { const m = new THREE.Mesh(new THREE.SphereGeometry(b.r, 40, 28), gm); m.applyMatrix4(b.m); m.renderOrder = 6; g.add(m); }
+  const light = (p, c, s, w, k) => ({ p, c: new THREE.Color(c).multiplyScalar(k), s, w });
+  g.add(glows([...level.lamps.map(p => light(p, '#ffb45a', 1.3, .15, .8)), ...level.fires.map(p => light(p, '#ff8a3a', 2.4, .5, .8))]));
+  return g;
 }

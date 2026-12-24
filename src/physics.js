@@ -55,19 +55,29 @@ export function moverMatrix(mv, t, out) {
 export class World {
   constructor(cols, movers, ground, zones = []) {
     this.grid = new Map(); this.movers = movers; this.ground = ground; this.zones = zones; this.stamp = 0; this.dyn = [];
-    for (const c of cols) {
-      c.inv = pack(_m.copy(c.m).invert(), new Float64Array(12)); c.br = bound(c); c.stamp = 0;
-      const e = c.m.elements; c.x = e[12]; c.y = e[13]; c.z = e[14];
-      const lo = v => Math.floor((v - c.br) / CELL), hi = v => Math.floor((v + c.br) / CELL);
-      for (let x = lo(c.x); x <= hi(c.x); x++) for (let y = lo(c.y); y <= hi(c.y); y++) for (let z = lo(c.z); z <= hi(c.z); z++) {
-        const k = key(x, y, z); let l = this.grid.get(k); if (!l) this.grid.set(k, l = []); l.push(c);
-      }
+    for (const c of cols) this.add(c);
+    this.prepare(movers);
+    this.tick(0); this.tick(0);
+  }
+  add(c) {
+    c.inv = pack(_m.copy(c.m).invert(), new Float64Array(12)); c.br = bound(c); c.stamp = 0;
+    const e = c.m.elements; c.x = e[12]; c.y = e[13]; c.z = e[14];
+    const lo = v => Math.floor((v - c.br) / CELL), hi = v => Math.floor((v + c.br) / CELL);
+    for (let x = lo(c.x); x <= hi(c.x); x++) for (let y = lo(c.y); y <= hi(c.y); y++) for (let z = lo(c.z); z <= hi(c.z); z++) {
+      const k = key(x, y, z); let l = this.grid.get(k); if (!l) this.grid.set(k, l = []); l.push(c);
     }
+  }
+  prepare(movers) {
     for (const m of movers) {
       m.mat = new THREE.Matrix4(); m.prev = new THREE.Matrix4(); m.prevInv = new THREE.Matrix4(); m.br = 0;
       for (const c of m.cols) { c.li = c.m.clone().invert(); c.inv = new Float64Array(12); c.br = bound(c); c.mover = m; const e = c.m.elements; m.br = Math.max(m.br, Math.hypot(e[12], e[13], e[14]) + c.br); }
     }
-    this.tick(0); this.tick(0);
+  }
+  // take out every collider marked as belonging to a climb, and put another climb's in
+  setLevel(cols, movers, zones, t) {
+    for (const [k, l] of this.grid) { const keep = l.filter(c => !c.level); if (keep.length !== l.length) this.grid.set(k, keep); }
+    for (const c of cols) { c.level = true; this.add(c); }
+    this.movers = movers; this.zones = zones; this.prepare(movers); this.tick(t); this.tick(t);
   }
   tick(t) {
     for (const m of this.movers) { m.prev.copy(m.mat); moverMatrix(m, t, m.mat); m.fresh = false; }

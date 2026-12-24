@@ -3,8 +3,10 @@ import * as THREE from 'three';
 import { buildLevel, treeColliders } from '../src/level.js';
 import { World, Player, moverMatrix } from '../src/physics.js';
 import { ground } from '../src/terrain.js';
-const L = buildLevel(), w = new World([...L.cols, ...treeColliders(L.HT)], L.movers, ground, L.zones);
-console.log('steps', L.steps.length, 'top', L.topY.toFixed(1), 'cols', L.cols.length, 'movers', L.movers.length, 'bells', L.bells.length);
+let failed = 0;
+for (const n of (process.argv[2] ? [+process.argv[2]] : [1, 2, 3])) {
+const L = buildLevel(n), w = new World([...L.cols, ...treeColliders(L.HT)], L.movers, ground, L.zones);
+console.log('LEVEL', n, 'lanterns', L.checks.length - 1, 'steps', L.steps.length, 'top', L.topY.toFixed(1), 'cols', L.cols.length, 'movers', L.movers.length, 'bells', L.bells.length);
 const DT = 1 / 60, p = new Player(), m = new THREE.Matrix4();
 const tgt = (s, t, k = 'enter') => s.mv ? s.mvLocal.clone().applyMatrix4(moverMatrix(s.mv, t, m)) : s[k].clone();
 const stepOf = pl => pl.on ? pl.on.step : -1;
@@ -50,5 +52,6 @@ for (let i = 0; i < L.steps.length; i++) {
   // now cross the prop itself
   if (!b.mv && !b.bounce && !b.wind && b.name !== 'summit') { let t = ok.t, done = null; for (const sp of [false, true]) { p.reset(b.enter.clone().add(new THREE.Vector3(0, .05, 0))); done = traverse([...b.way.slice(b.way.length ? 1 : 0), b.exit], sp, t); if (done) break; } if (!done) bad.push(`${i} cross ${b.name} stuck at ${p.pos.clone().sub(b.enter).toArray().map(v => v.toFixed(1))}`); }
 }
-console.log('UNREACHABLE', bad); console.log('fiddly', hard);
-process.exit(bad.length ? 1 : 0);
+console.log('UNREACHABLE', bad); console.log('fiddly', hard); failed += bad.length;
+}
+process.exit(failed ? 1 : 0);
