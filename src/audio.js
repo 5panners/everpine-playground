@@ -14,18 +14,21 @@ const T = {
 const LISTS = [['jingle', 'wish', 'deck'], ['tree', 'deck', 'wish'], ['carol', 'tree'], ['silent', 'carol', 'silent']];
 
 export class Audio {
-  constructor() { this.on = false; this.vol = .8; this.mus = .7; this.zone = 0; this.li = 0; }
+  constructor() { this.on = false; this.vol = .8; this.mus = .7; this.quiet = false; this.zone = 0; this.li = 0; }
   start() {
     if (this.on) { this.x.resume(); return; } const X = window.AudioContext || window.webkitAudioContext; if (!X) return; this.on = true; const x = this.x = new X();
     this.out = x.createDynamicsCompressor(); this.out.threshold.value = -16; this.master = x.createGain(); this.master.gain.value = this.vol; this.out.connect(this.master).connect(x.destination);
     const L = x.sampleRate * 2.8, ir = x.createBuffer(2, L, x.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let l = 0; for (let i = 0; i < L; i++) { l += (Math.random() * 2 - 1 - l) * .45; d[i] = l * (1 - i / L) ** 3.2; } }
     this.rev = x.createConvolver(); this.rev.buffer = ir; const rg = x.createGain(); rg.gain.value = .75; this.rev.connect(rg).connect(this.out);
-    this.m = x.createGain(); this.m.gain.value = this.mus * .5; this.m.connect(this.out); const ms = x.createGain(); ms.gain.value = .5; this.m.connect(ms).connect(this.rev); this.fx = x.createGain(); this.fx.connect(this.out); const fs = x.createGain(); fs.gain.value = .22; this.fx.connect(fs).connect(this.rev);
+    this.m = x.createGain(); this.m.gain.value = this.musicLevel(); this.m.connect(this.out); const ms = x.createGain(); ms.gain.value = .5; this.m.connect(ms).connect(this.rev); this.fx = x.createGain(); this.fx.connect(this.out); const fs = x.createGain(); fs.gain.value = .22; this.fx.connect(fs).connect(this.rev);
     const nb = this.nb = x.createBuffer(1, x.sampleRate * 2, x.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
     const w = x.createBufferSource(); w.buffer = nb; w.loop = true; this.wf = x.createBiquadFilter(); this.wf.type = 'bandpass'; this.wf.frequency.value = 380; this.wf.Q.value = .7; this.wg = x.createGain(); this.wg.gain.value = .03; w.connect(this.wf).connect(this.wg).connect(this.out); w.start();
     this.next = x.currentTime + .4; this.song(); this.timer = setInterval(() => this.sched(), 120);
   }
-  set(v, m) { this.vol = v; this.mus = m; if (this.on) { this.master.gain.setTargetAtTime(v, this.x.currentTime, .05); this.m.gain.setTargetAtTime(m * .5, this.x.currentTime, .05); } }
+  set(v, m) { this.vol = v; this.mus = m; if (this.on) { this.master.gain.setTargetAtTime(v, this.x.currentTime, .05); this.m.gain.setTargetAtTime(this.musicLevel(), this.x.currentTime, .05); } }
+  musicLevel() { return this.quiet ? 0 : this.mus * .5; }
+  // no music on this device; wind and effects carry on
+  hush(q) { if (q === this.quiet) return; this.quiet = q; this.set(this.vol, this.mus); }
   song() { const l = LISTS[this.zone]; const s = this.cur = T[l[this.li++ % l.length]]; this.b = 60 / s.bpm; this.q = [[s.m, 0, this.next, 0], [s.c, 0, this.next, 1]]; this.end = this.next + s.m.reduce((a, n) => a + n[1], 0) * this.b; this.beat = 0; this.bt = this.next; }
   sched() {
     const x = this.x, h = x.currentTime + .5; if (x.state !== 'running') return; if (this.next < x.currentTime - 1 && this.end < x.currentTime - 1) { this.next = x.currentTime + .3; this.song(); }

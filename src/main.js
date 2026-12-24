@@ -470,6 +470,8 @@ function adapt() {
 }
 function step(dt) {
   G.now = (G.now || 0) + dt; const t = wt(); U.uTime.value = G.now; world.tick(t); G.menu = menus.update(dt);
+  // in a friends game the music comes from the big screen alone
+  const hush = G.st !== 'host' && (!!net || G.st === 'select' && G.multi); audio.hush(hush); $('musnote').hidden = !hush;
   if (G.st === 'ava') { avaUpdate(dt); return; }
   if (G.st === 'play') playUpdate(dt, t); else if (G.st === 'host') hostCam(dt); else { menuCam(dt, G.now); }
   remoteUpdate(dt); ballsUpdate(dt); presents.update(dt); rides.animate(dt); park.update(dt); flakes.visible = !insideHome(S.homes, cam.position, -.3); for (const m of movers) if (m.mesh) { m.mesh.matrix.copy(m.mat); m.mesh.matrixWorldNeedsUpdate = true; } S.update.forEach(f => f(G.now));
@@ -509,5 +511,5 @@ function restore(d) {
   addEventListener('pointerdown', () => audio.start(), { once: true }); addEventListener('keydown', () => audio.start(), { once: true });
 }
 window.claude?.hot?.snapshot?.(snap);
-window.__game = { setLevel, get level() { return G.level; }, menus, balance, mountBall, fishing, park, startAct, endAct, avaLib: { line: piste, LENGTH }, dropPresent, startAva, leaveAva, gatePos, D, get ava() { return ava; }, presents, rides, S, interact, snap, restore, G, me, get L() { return L; }, cv, world, cam, step, remotes, inp, reset, start, toSelect, cfg, renderer, post, get net() { return net; }, get hero() { return hero; }, render: () => post.render(.016) };
+window.__game = { audio, setLevel, get level() { return G.level; }, menus, balance, mountBall, fishing, park, startAct, endAct, avaLib: { line: piste, LENGTH }, dropPresent, startAva, leaveAva, gatePos, D, get ava() { return ava; }, presents, rides, S, interact, snap, restore, G, me, get L() { return L; }, cv, world, cam, step, remotes, inp, reset, start, toSelect, cfg, renderer, post, get net() { return net; }, get hero() { return hero; }, render: () => post.render(.016) };
 setTimeout(() => { step(.016); try { renderer.compile(scene, cam); } catch { /* compiled on first draw */ } post.render(.016); $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 900); if (!params.has('manual')) requestAnimationFrame(t => { last = t; frame(t); }); document.body.dataset.ready = 1; if (window.claude?.hot?.ready) window.claude.hot.ready(restore); else restore(window.claude?.hot?.data); }, 60);

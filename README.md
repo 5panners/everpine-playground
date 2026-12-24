@@ -6,6 +6,9 @@ Play: https://5panners.github.io/everpine-playground/
 
 `dist/everpine-playground.html` is the whole game in one file. Open it in a browser, or put it on any static host.
 
+## Music
+In a friends game, music plays only on the big-screen host. Climbers still hear wind and effects, so a friends game with no big screen has no music. Solo and the menus are unchanged.
+
 ## Three levels
 All three go up the same tree to the same star. Pick one on the character screen, or press **Climb level 2/3** after reaching the star. Each keeps its own best times.
 
