@@ -12,11 +12,17 @@ ok(await until(() => h.evaluate(() => window.__game.remotes.size === 2)), 'host 
 ok(await until(async () => (await Promise.all(cl.map(p => p.evaluate(() => window.__game.remotes.size)))).every(n => n === 1)), 'climbers see each other only, not the host');
 await cl[0].evaluate(() => { const g = window.__game, s = g.L.steps[20]; g.me.reset(s.exit.clone().setY(s.exit.y + .1)); }); await new Promise(r => setTimeout(r, 3000));
 ok(await h.evaluate(() => document.getElementById('hl').children.length === 2 && !document.getElementById('hw').offsetParent), 'leaderboard lists 2 climbers: ' + await h.evaluate(() => document.getElementById('hl').innerText.replace(/\n/g, ' | ')));
+const tags = p => p.evaluate(() => [...document.querySelectorAll('.tag')].filter(t => t.offsetParent !== null || getComputedStyle(t).display !== 'none').map(t => t.textContent).sort());
+ok(await until(async () => String(await tags(h)) === 'P0,P1', 8000), 'the big screen names every climber: ' + await tags(h));
+await h.evaluate(() => { window.__game.step(.033); window.__game.render(); }); await h.screenshot({ path: process.argv[2] || '/tmp/host.png', timeout: 90000 });
+await cl[1].evaluate(() => { const g = window.__game, q = g.me.pos.clone(); q.x += 2; g.me.reset(q); }); await new Promise(r => setTimeout(r, 1500));
+ok((await Promise.all(cl.map(tags))).every(t => !t.length), 'climbers see no name tags: ' + JSON.stringify(await Promise.all(cl.map(tags))));
+await cl[1].evaluate(() => { const g = window.__game; g.setLevel(2); g.reset(); const s = g.L.steps[9]; g.me.reset(s.exit.clone().setY(s.exit.y + .1)); });
+ok(await until(async () => (await tags(h)).includes('P1 · level 2'), 12000), 'a climber on another level is still named: ' + await tags(h));
 const p1 = await h.evaluate(() => window.__game.cam.position.toArray()); await new Promise(r => setTimeout(r, 4000)); const p2 = await h.evaluate(() => window.__game.cam.position.toArray());
 ok(Math.hypot(p1[0] - p2[0], p1[2] - p2[2]) > .5, 'camera orbits ' + p1.map(Math.round) + ' -> ' + p2.map(Math.round));
 const music = p => p.evaluate(() => { const a = window.__game.audio; return +a.m.gain.value.toFixed(3); });
 ok(await until(async () => (await Promise.all(cl.map(music))).every(v => v < .01) && await music(h) > .1, 8000), 'music plays on the big screen only: climbers ' + await Promise.all(cl.map(music)) + ', screen ' + await music(h));
 await cl[1].evaluate(() => { document.getElementById('p-quit').click(); });
 ok(await until(async () => await music(cl[1]) > .1, 8000), 'and comes back on leaving the friends game: ' + await music(cl[1]));
-await h.screenshot({ path: '/tmp/host.png' });
 await b.close(); srv.close(); process.exit(fails ? 1 : 0);

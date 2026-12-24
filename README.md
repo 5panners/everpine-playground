@@ -9,6 +9,9 @@ Play: https://5panners.github.io/everpine-playground/
 ## Music
 In a friends game, music plays only on the big-screen host. Climbers still hear wind and effects, so a friends game with no big screen has no music. Solo and the menus are unchanged.
 
+## Name tags
+Only the big-screen host shows a name above each climber, including those on another level.
+
 ## Three levels
 All three go up the same tree to the same star. Pick one on the character screen, or press **Climb level 2/3** after reaching the star. Each keeps its own best times.
 
