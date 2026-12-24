@@ -2,6 +2,8 @@
 
 A Christmas "Only Up" style climb: 124 props spiralling 250 m up a giant decorated tree, from golden hour to the northern lights.
 
+Play: https://5panners.github.io/everpine-playground/
+
 `dist/everpine-playground.html` is the whole game in one file. Open it in a browser, or put it on any static host.
 
 ## Multiplayer
