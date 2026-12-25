@@ -304,9 +304,9 @@ function actUpdate(dt) {
 // ---------- menus: keyboard and controller ----------
 const isOn = id => $(id).classList.contains('on');
 const menus = new Menus({
-  layer: () => isOn('settings') ? $('settings') : isOn('avaend') ? $('avaend') : isOn('end') ? $('end') : isOn('pause') ? $('pause') : G.st === 'title' ? $('title') : G.st === 'select' ? $('select') : null,
-  first: (root, all) => ({ title: $('b-solo'), select: $('go').disabled ? $('s-back') : $('go'), pause: $('p-go'), end: $('e-next').hidden ? $('e-stay') : $('e-next'), avaend: $('av-go').hidden ? $('av-again') : $('av-go'), settings: root.querySelector('[data-q][aria-pressed="true"]') }[root.id] || all[0]),
-  back: root => { const id = { settings: 's-close', pause: 'p-go', end: 'e-stay', select: 's-back', hostin: 'h-back', avaend: G.paused ? 'av-go' : 'av-back' }[root.id]; if (id) $(id).click(); },
+  layer: () => isOn('settings') ? $('settings') : isOn('avaend') ? $('avaend') : isOn('end') ? $('end') : isOn('pause') ? $('pause') : G.st === 'title' ? $('title') : G.st === 'select' ? $('select') : G.st === 'hostin' ? $('hostin') : G.st === 'host' ? $('host') : null,
+  first: (root, all) => ({ title: $('b-solo'), select: $('go').disabled ? $('s-back') : $('go'), pause: $('p-go'), end: $('e-next').hidden ? $('e-stay') : $('e-next'), avaend: $('av-go').hidden ? $('av-again') : $('av-go'), hostin: $('hpw'), settings: root.querySelector('[data-q][aria-pressed="true"]') }[root.id] || all[0]),
+  back: root => { const id = { settings: 's-close', pause: 'p-go', end: 'e-stay', select: 's-back', hostin: 'h-back', host: 'h-quit', avaend: G.paused ? 'av-go' : 'av-back' }[root.id]; if (id) $(id).click(); },
   cycle: d => { if (G.st === 'select') pick(sel + d); },
   onPad: () => { G.hintKey = null; if (G.mode) modeline(); },
 });
@@ -491,7 +491,10 @@ function step(dt) {
 
 // ---------- wiring ----------
 const on = (id, f) => $(id).addEventListener('click', f);
-on('b-host', () => { G.st = 'hostin'; show('hostin'); $('hmsg').textContent = ''; if (!TOUCH) $('hpw').focus(); }); on('h-back', () => { G.st = 'title'; show('title'); }); $('hostform').addEventListener('submit', e => { e.preventDefault(); openHost(); }); on('h-quit', quit); on('b-solo', () => toSelect(false)); on('b-friends', () => toSelect(true)); on('b-ava', () => { audio.start(); startAva(); }); on('av-go', () => avaPause(false)); on('av-again', () => startAva()); on('av-back', leaveAva); on('b-set', () => { $('settings').classList.add('on'); audio.start(); }); on('p-set', () => $('settings').classList.add('on')); on('s-close', () => $('settings').classList.remove('on'));
+const openHostForm = () => { G.st = 'hostin'; show('hostin'); $('hmsg').textContent = available() ? '' : $('offline').textContent; if (!TOUCH && menus.mode !== 'pad') $('hpw').focus(); audio.start(); audio.play('ui'); };
+// a phone joins as a climber; a bigger screen becomes the view of everyone's climb
+const friends = () => TOUCH ? toSelect(true) : openHostForm();
+on('h-join', () => toSelect(true)); on('h-back', () => { G.st = 'title'; show('title'); }); $('hostform').addEventListener('submit', e => { e.preventDefault(); openHost(); }); on('h-quit', quit); on('b-solo', () => toSelect(false)); on('b-friends', friends); on('b-ava', () => { audio.start(); startAva(); }); on('av-go', () => avaPause(false)); on('av-again', () => startAva()); on('av-back', leaveAva); on('b-set', () => { $('settings').classList.add('on'); audio.start(); }); on('p-set', () => $('settings').classList.add('on')); on('s-close', () => $('settings').classList.remove('on'));
 on('prev', () => pick(sel - 1)); on('next', () => pick(sel + 1)); on('s-back', () => { G.st = 'title'; show('title'); }); $('panel').addEventListener('submit', e => { e.preventDefault(); start(); }); on('m-cozy', () => setMode('cozy')); for (const n of [1, 2, 3]) on('m-l' + n, () => { setLevel(n); cfg.level = n; save(); audio.play('ui'); }); on('e-next', () => { setLevel(G.level + 1); cfg.level = G.level; save(); reset(); toast(`Level ${G.level}: ${LEVELS[G.level - 1].name}`, LEVELS[G.level - 1].blurb, 5200); if (!TOUCH) lock(); }); on('m-classic', () => setMode('classic'));
 on('p-go', () => { setPause(false); if (!TOUCH) lock(); }); on('p-reset', () => { setPause(false); reset(); if (!TOUCH) lock(); }); on('p-quit', () => { setPause(false); quit(); }); on('back', toLantern); on('b-race', race); on('p-race', race); on('e-race', race); on('e-stay', () => { $('end').classList.remove('on'); if (!TOUCH) lock(); }); on('e-again', () => { reset(); if (!TOUCH) lock(); }); on('e-quit', quit);
 on('e-emote', () => emote(2)); $('name').value = cfg.name; for (const [id, k] of [['r-music', 'music'], ['r-vol', 'vol'], ['r-sens', 'sens']]) { $(id).value = cfg[k]; $(id).addEventListener('input', () => { cfg[k] = +$(id).value; save(); audio.set(cfg.vol, cfg.music); }); }
@@ -512,4 +515,6 @@ function restore(d) {
 }
 window.claude?.hot?.snapshot?.(snap);
 window.__game = { audio, setLevel, get level() { return G.level; }, menus, balance, mountBall, fishing, park, startAct, endAct, avaLib: { line: piste, LENGTH }, dropPresent, startAva, leaveAva, gatePos, D, get ava() { return ava; }, presents, rides, S, interact, snap, restore, G, me, get L() { return L; }, cv, world, cam, step, remotes, inp, reset, start, toSelect, cfg, renderer, post, get net() { return net; }, get hero() { return hero; }, render: () => post.render(.016) };
-setTimeout(() => { step(.016); try { renderer.compile(scene, cam); } catch { /* compiled on first draw */ } post.render(.016); $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 900); if (!params.has('manual')) requestAnimationFrame(t => { last = t; frame(t); }); document.body.dataset.ready = 1; if (window.claude?.hot?.ready) window.claude.hot.ready(restore); else restore(window.claude?.hot?.data); }, 60);
+setTimeout(() => { step(.016); try { renderer.compile(scene, cam); } catch { /* compiled on first draw */ } post.render(.016); $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 900); if (!params.has('manual')) requestAnimationFrame(t => { last = t; frame(t); }); document.body.dataset.ready = 1; if (window.claude?.hot?.ready) window.claude.hot.ready(restore); else restore(window.claude?.hot?.data);
+  if (params.has('join') && G.st === 'title') toSelect(true); // the QR code leads straight to joining
+}, 60);

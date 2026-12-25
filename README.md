@@ -27,7 +27,12 @@ In multiplayer, friends can be on different levels: they show in the list, but n
 Shown in the corner of the title screen and in Settings. `build.mjs` raises it in `build.json` when the source has changed, so commit that file with each build.
 
 ## Multiplayer
-Up to 6 players. Everyone opens the file, chooses **Climb with friends** and types the same password. Browsers connect directly over WebRTC. The password names the room and encrypts the handshake. Public Nostr relays (through the Trystero library) introduce the browsers, and no game data passes through them. There is no TURN server, so a player behind a strict corporate or mobile network may fail to connect.
+Up to 6 climbers, plus one big screen.
+
+1. On a computer or TV, choose **Play with friends** and type a password. That screen shows everyone's climb and doesn't play.
+2. Friends scan its QR code with their phones (or open the game and choose **Play with friends**), then type the same password.
+
+To climb from a computer, choose **Join as a climber instead** on the password screen. Browsers connect directly over WebRTC. The password names the room and encrypts the handshake. Public Nostr relays (through the Trystero library) introduce the browsers, and no game data passes through them. There is no TURN server, so a player behind a strict corporate or mobile network may fail to connect.
 
 To run your own introduction server, for example on a LAN: `node test/relay.mjs 7777`, then open the game with `?relay=ws://HOST:7777`.
 

@@ -78,7 +78,7 @@ export class Menus {
   }
   // ---------- on-screen keyboard ----------
   type(input) {
-    this.field = input; const box = $('osk-keys'); $('osk-label').textContent = input.id === 'pw' ? 'Shared password' : 'Your name';
+    this.field = input; const box = $('osk-keys'); $('osk-label').textContent = input.id === 'name' ? 'Your name' : 'Shared password';
     if (!box.childElementCount) for (const k of [...'1234567890qwertyuiopasdfghjkl-zxcvbnm', 'Space', 'Delete', 'Done']) { const n = document.createElement('button'); n.type = 'button'; n.textContent = k; n.className = k.length > 1 ? 'wide' : ''; n.onclick = () => k === 'Done' ? this.closeKeyboard() : this.put(k === 'Delete' ? null : k === 'Space' ? ' ' : k); box.append(n); }
     $('osk-text').textContent = input.value; $('osk').classList.add('on'); this.wantFocus = true;
   }

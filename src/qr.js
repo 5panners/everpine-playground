@@ -1,7 +1,8 @@
 import qrcode from 'qrcode-generator';
 export const GAME_URL = 'https://5panners.github.io/everpine-playground/';
 // Plain black squares on white, drawn on a canvas so browser dark modes can't recolour them.
-export function drawQr(cv, text = GAME_URL) {
+// scanning goes straight to the join screen
+export function drawQr(cv, text = GAME_URL + '?join') {
   if (cv.dataset.done) return; cv.dataset.done = '1';
   const q = qrcode(0, 'M'); q.addData(text); q.make();
   const n = q.getModuleCount(), m = 4, s = Math.ceil(480 / (n + 2 * m)), z = (n + 2 * m) * s;

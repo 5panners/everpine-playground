@@ -7,7 +7,7 @@ const open = async (w, h) => { const p = await (await b.newContext({ viewport: {
 const until = async (f, ms = 25000) => { const e = Date.now() + ms; while (Date.now() < e) { if (await f()) return true; await new Promise(r => setTimeout(r, 300)); } return false; };
 const cl = []; for (let i = 0; i < 2; i++) { const p = await open(320, 180); await p.evaluate(async ([i, ch]) => { const g = window.__game; g.toSelect(true); g.cfg.char = ch; document.getElementById('name').value = 'P' + i; document.getElementById('pw').value = 'hot cocoa'; await g.start(); setInterval(() => g.step(.033), 33); }, [i, CH[i]]); cl.push(p); }
 const h = await open(1280, 720);
-await h.evaluate(() => { document.getElementById('b-host').click(); document.getElementById('hpw').value = 'Hot  Cocoa'; document.getElementById('hostform').requestSubmit(); setInterval(() => window.__game.step(.033), 33); });
+await h.evaluate(() => { document.getElementById('b-friends').click(); document.getElementById('hpw').value = 'Hot  Cocoa'; document.getElementById('hostform').requestSubmit(); setInterval(() => window.__game.step(.033), 33); });
 ok(await until(() => h.evaluate(() => window.__game.remotes.size === 2)), 'host sees both climbers');
 ok(await until(async () => (await Promise.all(cl.map(p => p.evaluate(() => window.__game.remotes.size)))).every(n => n === 1)), 'climbers see each other only, not the host');
 await cl[0].evaluate(() => { const g = window.__game, s = g.L.steps[20]; g.me.reset(s.exit.clone().setY(s.exit.y + .1)); }); await new Promise(r => setTimeout(r, 3000));
@@ -25,4 +25,11 @@ const music = p => p.evaluate(() => { const a = window.__game.audio; return +a.m
 ok(await until(async () => (await Promise.all(cl.map(music))).every(v => v < .01) && await music(h) > .1, 8000), 'music plays on the big screen only: climbers ' + await Promise.all(cl.map(music)) + ', screen ' + await music(h));
 await cl[1].evaluate(() => { document.getElementById('p-quit').click(); });
 ok(await until(async () => await music(cl[1]) > .1, 8000), 'and comes back on leaving the friends game: ' + await music(cl[1]));
+// who joins and who watches
+const state = p => p.evaluate(() => window.__game.G.st + (window.__game.G.multi ? ' multi' : ''));
+const phone = await b.newContext({ viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true }), m = await phone.newPage(); m.on('pageerror', e => { console.log('PAGEERR', e.message); fails++; });
+await m.goto(url); await m.waitForSelector('body[data-ready]', { timeout: 90000 }); await m.tap('#b-friends'); ok(await state(m) === 'select multi', 'on a phone, Play with friends joins as a climber: ' + await state(m));
+await m.goto(url + '&join'); await m.waitForSelector('body[data-ready]', { timeout: 90000 }); ok(await state(m) === 'select multi' && await m.isVisible('#pw'), 'the QR link opens straight on the join screen');
+const d = await open(1100, 700); await d.click('#b-friends'); ok((await state(d)).startsWith('hostin') && await d.isVisible('#hpw'), 'on a big screen it becomes the host: ' + await state(d));
+await d.click('#h-join'); ok(await state(d) === 'select multi', 'a computer can still join as a climber');
 await b.close(); srv.close(); process.exit(fails ? 1 : 0);
