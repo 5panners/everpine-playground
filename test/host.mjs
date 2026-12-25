@@ -19,6 +19,12 @@ await cl[1].evaluate(() => { const g = window.__game, q = g.me.pos.clone(); q.x 
 ok((await Promise.all(cl.map(tags))).every(t => !t.length), 'climbers see no name tags: ' + JSON.stringify(await Promise.all(cl.map(tags))));
 await cl[1].evaluate(() => { const g = window.__game; g.setLevel(2); g.reset(); const s = g.L.steps[9]; g.me.reset(s.exit.clone().setY(s.exit.y + .1)); });
 ok(await until(async () => (await tags(h)).includes('P1 · level 2'), 12000), 'a climber on another level is still named: ' + await tags(h));
+await h.evaluate(() => { const a = window.__game.audio, play = a.play.bind(a); window.__heard = []; a.play = (n, v) => { window.__heard.push(n); play(n, v); }; });
+await cl[0].evaluate(() => { const g = window.__game; g.me.reset(g.L.start.clone().setY(g.L.start.y + 32)); });
+const banner = () => h.evaluate(() => document.getElementById('hfall').hidden ? '' : document.getElementById('hfall').innerText.replace(/\n+/g, ' | '));
+ok(await until(async () => /P0/.test(await banner()), 15000), 'the big screen announces a fall and how far: ' + await banner());
+ok(/▼ (2|3)\d m/.test(await banner()) && await h.evaluate(() => window.__heard.includes('fall')), 'with a falling noise');
+await h.evaluate(() => { window.__game.step(.033); window.__game.render(); }); await h.screenshot({ path: process.argv[3] || '/tmp/fall.png', timeout: 90000 });
 const p1 = await h.evaluate(() => window.__game.cam.position.toArray()); await new Promise(r => setTimeout(r, 4000)); const p2 = await h.evaluate(() => window.__game.cam.position.toArray());
 ok(Math.hypot(p1[0] - p2[0], p1[2] - p2[2]) > .5, 'camera orbits ' + p1.map(Math.round) + ' -> ' + p2.map(Math.round));
 const music = p => p.evaluate(() => { const a = window.__game.audio; return +a.m.gain.value.toFixed(3); });
@@ -30,6 +36,6 @@ const state = p => p.evaluate(() => window.__game.G.st + (window.__game.G.multi 
 const phone = await b.newContext({ viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true }), m = await phone.newPage(); m.on('pageerror', e => { console.log('PAGEERR', e.message); fails++; });
 await m.goto(url); await m.waitForSelector('body[data-ready]', { timeout: 90000 }); await m.tap('#b-friends'); ok(await state(m) === 'select multi', 'on a phone, Play with friends joins as a climber: ' + await state(m));
 await m.goto(url + '&join'); await m.waitForSelector('body[data-ready]', { timeout: 90000 }); ok(await state(m) === 'select multi' && await m.isVisible('#pw'), 'the QR link opens straight on the join screen');
-const d = await open(1100, 700); await d.click('#b-friends'); ok((await state(d)).startsWith('hostin') && await d.isVisible('#hpw'), 'on a big screen it becomes the host: ' + await state(d));
+const d = await open(1100, 700); await d.click('#b-friends'); await d.waitForSelector('#hpw', { state: 'visible', timeout: 20000 }).catch(() => { }); ok((await state(d)).startsWith('hostin') && await d.isVisible('#hpw'), 'on a big screen it becomes the host: ' + await state(d));
 await d.click('#h-join'); ok(await state(d) === 'select multi', 'a computer can still join as a climber');
 await b.close(); srv.close(); process.exit(fails ? 1 : 0);

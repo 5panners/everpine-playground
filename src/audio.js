@@ -48,6 +48,8 @@ export class Audio {
     else if (n === 'jump') { this.tone(300, 620, .16, .11, 'triangle'); this.noise(t, .1, 1200, .04); }
     else if (n === 'land') { this.tone(150, 60, .14, .22 * v); this.noise(t, .16, 900, .16 * v); }
     else if (n === 'poof') { this.tone(110, 38, .4, .4); this.noise(t, .7, 700, .4, 'lowpass'); }
+    // a slide whistle all the way down, longer for a longer fall, then the thud in the snow
+    else if (n === 'fall') { const d = .8 + v * .8; this.tone(1500, 220, d, .2); this.tone(1520, 226, d, .08, 'triangle'); this.tone(110, 38, .5, .45, 'sine', d); this.tone(90, 45, .25, .3, 'triangle', d); this.noise(t + d, .7, 700, .45, 'lowpass'); }
     else if (n === 'bounce') { this.tone(160, 760, .32, .24, 'triangle'); this.tone(240, 1100, .26, .08, 'sine', .04); }
     else if (n === 'mantle') { this.noise(t, .14, 1100, .09); this.tone(220, 330, .1, .06, 'triangle'); }
     else if (n === 'bell') [88, 93, 100].forEach((m, i) => { this.tone(hz(m), hz(m) * .999, .7, .1, 'sine', i * .07); this.tone(hz(m) * 2.76, hz(m) * 2.75, .25, .025, 'sine', i * .07); });

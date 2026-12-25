@@ -12,6 +12,9 @@ In a friends game, music plays only on the big-screen host. Climbers still hear 
 ## Name tags
 Only the big-screen host shows a name above each climber, including those on another level.
 
+## Falls
+When a climber falls more than 8 m, the big screen says so, with the distance, a joke and a slide whistle.
+
 ## Three levels
 All three go up the same tree to the same star. Pick one on the character screen, or press **Climb level 2/3** after reaching the star. Each keeps its own best times.
 

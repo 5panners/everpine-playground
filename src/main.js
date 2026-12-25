@@ -120,7 +120,7 @@ const handlers = {
   left(o) { const r = remotes.get(o.id); if (r) { dropRemote(r); remotes.delete(o.id); toast(`${o.name} left the valley`); roster(); } },
   state(o, f) { if (o.spec) return; const r = remotes.get(o.id); if (!r) return; const now = performance.now() / 1000; let dl = now - f[0]; if (r.dl === undefined || Math.abs(dl - r.dl) > 1) { r.dl = dl; r.buf.length = 0; } else r.dl += (dl - r.dl) * (dl < r.dl ? .2 : .02); r.buf.push(f); if (r.buf.length > 14) r.buf.shift(); },
   event(o, e) {
-    if (G.st === 'host') { if (e.k === 'race') setLevel(e.lv | 0); else if (e.k === 'done') toast(`${o.name} reached the star`, fmt(+e.t || 0), 6000, 'gold'); }
+    if (G.st === 'host') { if (e.k === 'fall') announceFall(o.name, clamp(Math.round(+e.d) || 0, 1, 400)); else if (e.k === 'race') setLevel(e.lv | 0); else if (e.k === 'done') toast(`${o.name} reached the star`, fmt(+e.t || 0), 6000, 'gold'); }
     const r = remotes.get(o.id); if (!r) return; const nums = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
     if (e.k === 'throw' && nums(e.p) && nums(e.v)) { r.ch.play(4); balls.push({ p: V(...e.p), v: V(...e.v).clampLength(0, 40), l: 4, own: o.id }); }
     else if (e.k === 'emote') r.ch.play(clamp(e.e | 0, 1, 3));
@@ -133,6 +133,15 @@ const handlers = {
   }, error(e) { if (e.code === 'room-full') { toast('This room is full', 'Six climbers is the limit. Try another password.', 7000); if (!remotes.size) quit(); } else if (e.code === 'peer-connect-failed') toast('One friend could not connect', 'Their network may block direct connections.', 6000); else console.warn('net', e.code, e.message); },
 };
 // ---------- big-screen host ----------
+// what the big screen says when somebody comes off: {n} is the climber, {d} how far
+const SHORT = ['{n} missed a step. {d} m of regret.', '{n} has gone to check on the snow. It is {d} m down.', 'Butter-fingers {n} slid {d} m.', '{n} took the express lift. Down. {d} m.', 'An elf saw {n} drop {d} m and is telling everyone.'];
+const LONG = ['{n} just fell {d} m. Santa has added it to the list.', 'Look out below! {n} is delivering themselves, {d} m straight down.', '{n} plunged {d} m. The reindeer are laughing.', '{d} metres! {n} will be finding snow in their socks until Easter.', '{n} fell {d} m and would like it noted that they meant to.'];
+let lastQuip = '', fallT = 0;
+function announceFall(name, d) {
+  const pool = (d >= 25 ? LONG : SHORT).filter(q => q !== lastQuip), q = lastQuip = pool[Math.floor(Math.random() * pool.length)], el = $('hfall');
+  $('hfd').textContent = `▼ ${d} m`; $('hfq').textContent = q.replace('{n}', () => name).replace('{d}', d);
+  el.hidden = false; el.style.animation = 'none'; el.offsetWidth; el.style.animation = ''; clearTimeout(fallT); fallT = setTimeout(() => el.hidden = true, 6000); audio.play('fall', Math.min(1, d / 60));
+}
 const hostSet = { a: 0, lvT: 0, rT: 0 };
 function hostCam(dt) {
   const list = [...remotes.values()].filter(r => r.o && (r.o.lv || 1) === G.level), H = L.topY - L.start.y; let top = 0;
@@ -155,7 +164,7 @@ async function openHost() {
   if (!available()) { $('hmsg').textContent = 'This browser cannot make direct connections.'; return; }
   $('hgo').disabled = true; $('hmsg').textContent = 'Opening the lodge…';
   try { if (net) net.leave(); net = new Net(handlers); await net.join(pw, { name: 'Big screen', char: cfg.char, accent: 0, best: 0, done: 0, bells: 0, lv: G.level, spec: true }, true); } catch (e) { console.error(e); net?.leave(); net = null; $('hmsg').textContent = 'Could not open a connection. Check your internet and try again.'; $('hgo').disabled = false; return; }
-  $('hgo').disabled = false; $('hmsg').textContent = ''; $('hroom').textContent = pw; drawQr($('hq')); line.forEach(c => c.root.visible = false); hostSet.sp = hostSet.cy = undefined; G.st = 'host'; G.snap = 0; show('host'); $('hw').hidden = false; hostRoster(L.topY - L.start.y); audio.start();
+  $('hgo').disabled = false; $('hmsg').textContent = ''; $('hroom').textContent = pw; drawQr($('hq')); line.forEach(c => c.root.visible = false); hostSet.sp = hostSet.cy = undefined; $('hfall').hidden = true; G.st = 'host'; G.snap = 0; show('host'); $('hw').hidden = false; hostRoster(L.topY - L.start.y); audio.start();
 }
 function countdown(mode, who, ms, level) { setLevel(level); G.mode = mode; G.race = performance.now() + ms; G.cd = 9; toast(`${who} started a race`, mode === 'classic' ? 'Classic rules: no lanterns' : 'Cozy rules: lanterns on'); reset(); setPause(false); }
 function race() { if (!net) return; const at = net.clock() + 4000; net.event({ k: 'race', at, mode: cfg.mode, lv: G.level }); countdown(cfg.mode, 'You', 4000, G.level); if (!TOUCH) lock(); }
@@ -391,7 +400,7 @@ function playUpdate(dt, t) {
     if (e === 'jump') { audio.play('jump'); hero.squash(3.2); fx.puff(me.pos, 5, 1.2, .2); }
     else if (e === 'bounce') { if (L.steps[G.from + 1]?.bounce) G.from++; audio.play('bounce'); hero.squash(5); fx.spark(me.pos, 10, '#ffd0e4'); }
     else if (e === 'mantle') { audio.play('mantle'); }
-    else if (e[0] === 'land') { const v = e[1], drop = G.peak - me.pos.y; hero.squash(-clamp(v * .3, 1, 6)); if (v > 20) { audio.play('poof'); fx.puff(me.pos, 34, 5, .6, '#ffffff', 3); cv.shake = .5; } else { audio.play('land', clamp(v / 14, .3, 1)); fx.puff(me.pos, 7, 1.7, .24); } if (drop > 14 && !G.done) { G.falls++; toast(`−${Math.round(drop)} m`, FALLS[G.falls % FALLS.length], 3200, 'fall'); } G.peak = me.pos.y; }
+    else if (e[0] === 'land') { const v = e[1], drop = G.peak - me.pos.y; hero.squash(-clamp(v * .3, 1, 6)); if (v > 20) { audio.play('poof'); fx.puff(me.pos, 34, 5, .6, '#ffffff', 3); cv.shake = .5; } else { audio.play('land', clamp(v / 14, .3, 1)); fx.puff(me.pos, 7, 1.7, .24); } if (drop > 8 && !G.done) net?.event({ k: 'fall', d: Math.round(drop) }); if (drop > 14 && !G.done) { G.falls++; toast(`−${Math.round(drop)} m`, FALLS[G.falls % FALLS.length], 3200, 'fall'); } G.peak = me.pos.y; }
   } me.events.length = 0; if (me.pos.y > G.peak) G.peak = me.pos.y; if (me.inWind) { G.peak = me.pos.y; if (Math.random() < dt * 30) fx.add(me.pos.x + (Math.random() - .5) * 2, me.pos.y - 1, me.pos.z + (Math.random() - .5) * 2, 0, 11, 0, .7, .12, '#dff2ff', { a: .7 }); }
   const a = alt(); if (a > G.best && !G.ride && !G.act) { G.best = a; if (net && a - (G.sent || 0) > 5) { G.sent = a; } }
   const on = me.on; if (me.grounded && on && on.step >= 0) {
