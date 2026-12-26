@@ -366,13 +366,17 @@ let pad = {}; function gamepad(dt) {
 function readInput(dt) { const p = gamepad(dt); let x = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0), y = (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0); if (keys.has('cl') || keys.has('cr')) G.lookT = G.now; if (keys.has('cl')) cv.yaw += 2.2 * dt; if (keys.has('cr')) cv.yaw -= 2.2 * dt; if (p && (p.x || p.y)) { x = p.x; y = p.y; } if (touch.id !== null) { x = touch.x; y = touch.y; } const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } G.strafe = Math.abs(x) > .5 && Math.abs(x) > Math.abs(y); G.raw = { x, y }; const s = Math.sin(cv.yaw), c = Math.cos(cv.yaw); inp.x = -y * s - x * c; inp.z = -y * c + x * s; inp.held = keys.has('j') || !!touch.held || !!p?.held; inp.sprint = keys.has('s') || !!touch.run || !!p?.run; if (G.paused || G.race > performance.now()) { inp.x = inp.z = 0; inp.jump = inp.held = false; } }
 
 // ---------- camera assist ----------
-const aimV = V(), aimPrev = V(), flat = p => Math.hypot(p.x - me.pos.x, p.z - me.pos.z);
+const aimV = V(), aimC = V(), aimPrev = V(), flat = p => Math.hypot(p.x - me.pos.x, p.z - me.pos.z);
 // Where the next hop goes: the next part of this prop, then the way onto the following one.
 function aimPoint() {
   const cur = L.steps[G.from], nxt = L.steps[G.from + 1]; if (!nxt) return null;
   const entry = nxt.mv ? aimV.copy(nxt.mvLocal).applyMatrix4(nxt.mv.mat) : nxt.enter;
-  if (!cur) return flat(entry) < 20 ? entry : null;
-  const onward = !nxt.mv && flat(entry) < 1.4 ? nxt.exit : entry; // a swinging ride can carry you right up to it
+  // A tall phone screen shows little to either side, so face the middle of what's ahead rather than its near edge.
+  // (The route curves left round the tree, so aiming at the edge looks off to the right.)
+  let face = entry;
+  if (innerHeight > innerWidth) { if (nxt.mv) face = aimC.setFromMatrixPosition(nxt.mv.mat).setY(entry.y); else if (!nxt.way.length) face = aimC.copy(nxt.enter).lerp(nxt.exit, .5).setY(entry.y); }
+  if (!cur) return flat(entry) < 20 ? face : null;
+  const onward = !nxt.mv && flat(entry) < 1.4 ? nxt.exit : face; // a swinging ride can carry you right up to it
   if (cur.mv) return onward;
   const pts = [cur.enter, ...cur.way, cur.exit]; let k = 0; pts.forEach((p, i) => { if (p.distanceToSquared(me.pos) < pts[k].distanceToSquared(me.pos)) k = i; });
   return pts.slice(k + 1).find(p => flat(p) > 1.4) || onward;

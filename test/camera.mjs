@@ -14,4 +14,16 @@ const r = await p.evaluate(() => {
 });
 ok(r.bad.length === 0, `faces the next hop from ${r.n} props ${r.bad.join(', ')}`); ok(r.second > r.first * 2 && r.first < .15, `eases in: ${r.first.toFixed(2)} then ${r.second.toFixed(2)} rad per 0.4 s`);
 ok(r.held === 0, 'holds still after the player looks around'); ok(r.after < .2, 'then resumes');
+// portrait phones: the middle of the next platform sits in the middle of the screen
+await p.setViewportSize({ width: 195, height: 422 });
+const x = await p.evaluate(() => {
+  const g = window.__game, { me, cv, G, L, cam } = g; dispatchEvent(new Event('resize')); const run = n => { for (let i = 0; i < n; i++) g.step(1 / 30); }, xs = [];
+  for (let i = 0; i < L.steps.length - 2 && xs.length < 12; i++) {
+    const s = L.steps[i], n = L.steps[i + 1]; if (s.bounce || s.wind || s.mv || n.mv || n.way.length) continue;
+    const q = s.exit.clone(); q.y += .1; me.reset(q); G.from = i; run(8); if (!me.grounded || !G.aim) continue; cv.yaw = Math.atan2(G.aim.x - me.pos.x, G.aim.z - me.pos.z) + .8; G.lookT = -9; G.ease = 0; run(150); if (!me.grounded || G.from !== i) continue;
+    cam.updateMatrixWorld(); xs.push(Math.abs(n.enter.clone().lerp(n.exit, .5).setY(n.enter.y).project(cam).x));
+  }
+  return { n: xs.length, worst: Math.max(...xs) };
+});
+ok(x.n > 5 && x.worst < .15, `portrait: next platform centred from ${x.n} props, worst ${x.worst.toFixed(2)} of half a screen`);
 await b.close(); process.exit(f ? 1 : 0);

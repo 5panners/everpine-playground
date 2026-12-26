@@ -45,17 +45,16 @@ P.stall = (k, { c = C.red } = {}) => {
   return { L: 4.4 };
 };
 P.cottage = (k, { c = '#c98a55' } = {}) => {
-  // porch -> eave -> ridge
-  k.box([1.8, .3, 3.4], WOOD, [.9, -.15, 0]); snowcap(k, 1.6, 3.2, [.9, .02, 0]);
+  // awning over the door -> ridge. Nothing underneath to wedge yourself on.
   k.box([5, 3.2, 4], { ...WOOD, c, s: .3 }, [4.3, -.4, 0]);
-  k.box([.1, 1.5, .9], nc({ c: C.red, r: .5, s: 0 }), [1.8, .75, 0]);
+  k.box([.1, 1.5, .9], nc({ c: C.red, r: .5, s: 0 }), [1.8, .1, 0]);
   for (const z of [-1, 1]) for (const s of [-1, 1]) k.box([1, .9, .1], nc({ c: '#ffca70', p: win, e: .7, s: 0, rad: .02 }), [4.3 + z * 1.2, .1, s * 2.02]);
   for (const s of [-1, 1]) k.box([5.9, .3, 3], { c: C.red, c2: '#9c1530', p: shingle, r: .7, s: .9 }, [4.3, 2.05, s * 1.12], [s * .62, 0, 0]);
   k.box([6, .3, .9], { ...SNOW }, [4.3, 2.78, 0]);
   k.box([.9, 1.7, .9], { c: '#9a4b3e', c2: '#c98b78', p: stone, r: .9 }, [6.4, 2.9, -.95]);
   for (let i = 0; i < 12; i++) k.sph(.09, nc({ c: [C.red, C.gold, C.green, C.blue][i % 4], p: light, e: 1, s: 0 }), [1.6 + i * .5, 1.18, 2.38]);
-  k.box([1.6, .36, 2.4], { ...SNOW }, [1.2, 1.5, 0]); k.box([1.5, .16, 2.3], WOOD, [1.2, 1.28, 0]);
-  return { L: 7.2, dy: 2.93, w: [[1.2, 1.68, 0]] };
+  k.box([1.6, .36, 2.4], { ...SNOW }, [.6, 1.32, 0]); k.box([1.5, .16, 2.3], WOOD, [.6, 1.1, 0]);
+  return { L: 7.2, dy: 2.93, w: [[.6, 1.5, 0]] };
 };
 P.bridge = (k, { L = 6, c = C.wood } = {}) => {
   const n = Math.round(L / .62); for (let i = 0; i < n; i++) k.box([.52, .16, 2.1], { ...WOOD, c }, [(i + .5) * L / n, -.08 - Math.sin((i + .5) / n * PI) * .25, 0], [0, (i * 37 % 7 - 3) * .012, 0]);
