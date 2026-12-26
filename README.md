@@ -12,6 +12,9 @@ In a friends game, music plays only on the big-screen host. Climbers still hear 
 ## Name tags
 Only the big-screen host shows a name above each climber, including those on another level.
 
+## Snowboarding
+Walk to the board stand just behind the start and choose **Go snowboarding**. There are four runs down the valley walls, with kickers, rails and open powder between them. There is no clock. In the air, steer to spin, push up or down to flip and hold Jump to grab; let go and the board levels itself. Ride the chairlift from the bottom to try the next run.
+
 ## Falls
 When a climber falls more than 8 m, the big screen says so, with the distance, a joke and a slide whistle.
 

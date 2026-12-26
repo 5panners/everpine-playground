@@ -8,14 +8,16 @@ import { house } from './homes.js';
 
 const vr = (y, HT) => { const base = Math.log(1 + (HT - y) / 60) * 5.2, f = base - Math.floor(base); return treeR(y, HT) * (.66 + .34 * f * f) - .6; }; // skirts: each tier flares out, then tucks in
 const nc = o => ({ ...o, nc: 1 }), PI = Math.PI;
+import { boardPark, inRun } from './board.js';
+
 export function buildScenery(scene, level, q) {
-  const mat = surface(), out = { cols: [], movers: [], update: [], mat, chimneys: [], lampPos: [], homes: [], parking: [] };
+  const mat = surface(), out = { cols: [], movers: [], update: [], mat, chimneys: [], lampPos: [], homes: [], parking: [], snowTrees: [] };
   const add = (kit, cast = true) => { const m = new THREE.Mesh(kit.geometry(), mat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); return m; };
   const glow = []; const gl = (p, c, s, w = 1, k = 1) => glow.push({ p, c: new THREE.Color(c).multiplyScalar(k), s, w });
 
   // ---- terrain: polar grid, dense where people walk
   {
-    const A = 288, rad = [0]; let r = 1.6; while (r < 3300) { rad.push(r); r += r < 110 ? 1.7 : r < 260 ? 3.6 : r * .021; }
+    const A = 288, rad = [0]; let r = 1.6; while (r < 3300) { rad.push(r); r += r < 110 ? 1.7 : r < 260 ? 3.6 : r < 440 ? 4.5 : r * .021; }
     const pos = [], loc = [], idx = []; rad.forEach((r, i) => { for (let j = 0; j < A; j++) { const a = (j + (i % 2) * .5) / A * PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r; pos.push(x, ground(x, z), z); loc.push(x, 0, z); } });
     for (let i = 0; i < rad.length - 1; i++) for (let j = 0; j < A; j++) { const a = i * A + j, b = i * A + (j + 1) % A, c = a + A, d = b + A; if (i % 2) idx.push(a, b, c + 1 - (j === A - 1 ? A : 0), a, c + 1 - (j === A - 1 ? A : 0), c); else idx.push(a, b, c, b, d, c); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aL', new THREE.Float32BufferAttribute(loc, 3)); const n = pos.length / 3;
@@ -59,10 +61,12 @@ export function buildScenery(scene, level, q) {
   // an open patch for the playground
   { const clear = (x, z) => Math.hypot(x, z) > 64 && homes.every(h => Math.hypot(h[0] - x, h[1] - z) > 19) && out.parking.every(p => Math.hypot(p[0] - x, p[1] - z) > 15) && lampsV.every(l => Math.hypot(l.x - x, l.z - z) > 11) && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 16 && doorClear(x, z, 12);
     let best = null; for (let r = 22; r < 90 && !best; r += 3) for (let i = 0; i < 48 && !best; i++) { const a = sA + i / 48 * PI * 2, x = S.x + Math.cos(a) * r, z = S.z + Math.sin(a) * r; if (clear(x, z)) best = [x, z, Math.atan2(S.x - x, S.z - z)]; } out.playground = best; }
+  // snowboard stand, a few steps from the start
+  { const p = at(-8.5, 4.5); out.boardStand = [p[0], p[2], level.startYaw + PI]; scene.add(boardPark(mat, out.boardStand)); }
   // forest
   const mk = (h, seg, tiers) => { const p = new Kit(); p.cyl(.16, 1, nc({ c: C.dark, c2: '#3a2417', p: PAT.wood, seg: 6 }), [0, .4, 0]); for (let i = 0; i < tiers; i++) { const t = i / tiers; p.mesh(new THREE.ConeGeometry(1.35 * (1 - t * .78), 5.2 / tiers + .75, seg, 1), nc({ c: '#25785a', c2: '#0e3f33', p: PAT.needle, r: .95, s: .9 }), [0, 1.2 + t * 4.7, 0], [0, i * .7, 0]); } return p.geometry(); };
   const near = [], far = []; const clearRide = (x, z) => out.parking.every(p => Math.hypot(p[0] - x, p[1] - z) > (p[3] ? 14 : 7)); const N = q === 0 ? 1500 : q === 1 ? 2600 : 3800;
-  for (let i = 0, t = 0; i < N && t < N * 8; t++) { const a = R() * PI * 2, r = 88 + Math.pow(R(), 1.5) * 760, x = Math.cos(a) * r, z = Math.sin(a) * r; if (!okSpot(x, z, r < 145 ? 8 : 7) || !doorClear(x, z, 4.5) || !clearRide(x, z) || (out.playground && Math.hypot(x - out.playground[0], z - out.playground[1]) < 25)) continue; if (r < 160 && (R() > .28 || Math.abs(Math.atan2(Math.sin(a - sA), Math.cos(a - sA))) < .25)) continue; if (noise(x * .018 + 40, z * .018) < .36 && r > 160) continue; const y = ground(x, z), sl = Math.abs(ground(x + 2, z) - y) + Math.abs(ground(x, z + 2) - y); if (sl > 3 || y > 260) continue; const s = 1 + R() * 1.7 + (r > 200 ? .5 : 0); (r < 195 ? near : far).push(new THREE.Matrix4().compose(new THREE.Vector3(x, y - .3, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, R() * 6, 0)), new THREE.Vector3(s, s * (1.1 + R() * .5), s))); if (r < 280) k.cols.push({ t: 'cone', a: 1.05 * s, b: .1, c: 3 * s, m: rigid([x, y + 3.4 * s, z]), step: -2, bounce: 0, ice: false }); i++; }
+  for (let i = 0, t = 0; i < N && t < N * 8; t++) { const a = R() * PI * 2, r = 88 + Math.pow(R(), 1.5) * 760, x = Math.cos(a) * r, z = Math.sin(a) * r; if (inRun(x, z) || !okSpot(x, z, r < 145 ? 8 : 7) || !doorClear(x, z, 4.5) || !clearRide(x, z) || (out.playground && Math.hypot(x - out.playground[0], z - out.playground[1]) < 25)) continue; if (r < 160 && (R() > .28 || Math.abs(Math.atan2(Math.sin(a - sA), Math.cos(a - sA))) < .25)) continue; if (noise(x * .018 + 40, z * .018) < .36 && r > 160) continue; const y = ground(x, z), sl = Math.abs(ground(x + 2, z) - y) + Math.abs(ground(x, z + 2) - y); if (sl > 3 || y > 260) continue; const s = 1 + R() * 1.7 + (r > 200 ? .5 : 0); (r < 195 ? near : far).push(new THREE.Matrix4().compose(new THREE.Vector3(x, y - .3, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, R() * 6, 0)), new THREE.Vector3(s, s * (1.1 + R() * .5), s))); if (r > 140 && r < 480) out.snowTrees.push({ x, y, z, s }); if (r < 280) k.cols.push({ t: 'cone', a: 1.05 * s, b: .1, c: 3 * s, m: rigid([x, y + 3.4 * s, z]), step: -2, bounce: 0, ice: false }); i++; }
   for (const [l, g, sh] of [[near, mk(1, 12, 5), true], [far, mk(1, 6, 3), false]]) { const im = new THREE.InstancedMesh(g, mat, l.length); l.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = sh; im.receiveShadow = sh; im.computeBoundingSphere(); scene.add(im); }
   add(k); out.cols.push(...k.cols.map(c => ({ ...c, step: -2 })));
 

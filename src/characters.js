@@ -97,6 +97,8 @@ export class Character {
       else if (this.emote === 4) { const g = Math.min(1, e * 5); xr += (g < .5 ? -2.4 : -.6) * f; if (e > .4) this.emote = 0; } // throw
       if (e > 2.4) this.emote = 0; }
     const ride = K('ride', s.ride ? 1 : 0, 14); if (ride > .01) { const mix = (a, b) => a + (b - a) * ride; xl = mix(xl, -1.15); xr = mix(xr, -1.15); al = mix(al, .22); ar = mix(ar, .22); p.legL.rotation.x = mix(p.legL.rotation.x, -1.45); p.legR.rotation.x = mix(p.legR.rotation.x, -1.45); this.lean.rotation.x = mix(this.lean.rotation.x, .16); }
+    // snowboard stance: side on, knees soft, arms out, looking where it's going
+    const bd = K('board', s.board ? 1 : 0, 10); if (bd > .01) { const mix = (a, b) => a + (b - a) * bd, g = s.grab ? 1 : 0, lean = s.lean || 0; this.lean.rotation.set(mix(this.lean.rotation.x, .1 + g * .35), mix(0, 1.25), mix(this.lean.rotation.z, lean * -.3)); this.lean.position.y -= (.05 + g * .12 + Math.abs(lean) * .08) * bd; xl = mix(xl, g ? -1.3 : -.15); xr = mix(xr, .1); al = mix(al, g ? .5 : 1.25 + lean * .4); ar = mix(ar, g ? 1.9 : 1.25 - lean * .4); p.legL.rotation.x = mix(p.legL.rotation.x, -g * .9); p.legR.rotation.x = mix(p.legR.rotation.x, -g * .9); hy = mix(hy, -1.05); } else this.lean.rotation.y = 0;
     p.armL.rotation.set(xl, 0, al); p.armR.rotation.set(xr, 0, -ar); p.head.rotation.set(hx, hy, hz); p.body.rotation.set(0, by - c * .12 * run, bz); p.tail.rotation.set(-air * .5 + Math.sin(t * 3) * .08, Math.sin(t * 4.5 + this.ph) * .3, 0);
     this.blink -= dt; if (this.blink < 0) this.blink = 1.6 + Math.random() * 3.6; const bl = this.blink < .13 ? Math.abs(this.blink - .065) / .065 : 1; this.eyes.scale.y = Math.max(.08, bl * (1 + fall * .3));
   }
