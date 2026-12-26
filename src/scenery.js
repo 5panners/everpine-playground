@@ -10,9 +10,22 @@ const vr = (y, HT) => { const base = Math.log(1 + (HT - y) / 60) * 5.2, f = base
 const nc = o => ({ ...o, nc: 1 }), PI = Math.PI;
 import { boardPark, inRun } from './board.js';
 
+// Which slice of the valley a point is in: the middle, or a wedge of an inner or outer ring.
+const sector = (x, z, n, far) => { const r = Math.hypot(x, z); return r < 40 ? 0 : 1 + Math.floor((Math.atan2(z, x) + PI) / (PI * 2) * n) % n + (r > far ? n : 0); };
+// Cut one big mesh into wedges that share its vertices, so the parts behind the camera (and outside the shadow box) are skipped.
+function split(geo, n = 10, far = 190) {
+  const P = geo.attributes.position, I = geo.index.array, parts = new Map();
+  for (let i = 0; i < I.length; i += 3) { const a = I[i], b = I[i + 1], c = I[i + 2], key = sector((P.getX(a) + P.getX(b) + P.getX(c)) / 3, (P.getZ(a) + P.getZ(b) + P.getZ(c)) / 3, n, far); let l = parts.get(key); if (!l) parts.set(key, l = []); l.push(a, b, c); }
+  const v = new THREE.Vector3();
+  return [...parts.values()].map(l => {
+    const g = new THREE.BufferGeometry(); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(l);
+    const box = new THREE.Box3(); for (const i of l) box.expandByPoint(v.fromBufferAttribute(P, i)); g.boundingBox = box; const s = g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); let r2 = 0; for (const i of l) r2 = Math.max(r2, v.fromBufferAttribute(P, i).distanceToSquared(s.center)); s.radius = Math.sqrt(r2); return g;
+  });
+}
+
 export function buildScenery(scene, level, q) {
   const mat = surface(), out = { cols: [], movers: [], update: [], mat, chimneys: [], lampPos: [], homes: [], parking: [], snowTrees: [] };
-  const add = (kit, cast = true) => { const m = new THREE.Mesh(kit.geometry(), mat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); return m; };
+  const add = (kit, cast = true) => { const geo = kit.geometry(); for (const g of geo.index.count > 60000 ? split(geo) : [geo]) { const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); } };
   const glow = []; const gl = (p, c, s, w = 1, k = 1) => glow.push({ p, c: new THREE.Color(c).multiplyScalar(k), s, w });
 
   // ---- terrain: polar grid, dense where people walk
@@ -23,13 +36,13 @@ export function buildScenery(scene, level, q) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aL', new THREE.Float32BufferAttribute(loc, 3)); const n = pos.length / 3;
     const u = (a) => { const b = new Uint8Array(n * 4); for (let i = 0; i < n; i++) b.set(a, i * 4); return new THREE.BufferAttribute(b, 4, true); };
     g.setAttribute('aC1', u([255, 255, 255, 255])); g.setAttribute('aC2', u([255, 255, 255, PAT.terrain])); g.setAttribute('aM', u([230, 0, 0, 255])); g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.frustumCulled = false; scene.add(m);
+    for (const part of split(g, 12, 420)) { const m = new THREE.Mesh(part, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m); }
   }
   // ---- lake
   { const k = new Kit(); k.cyl(LAKE.r + 3, .3, { c: '#bfe2ff', c2: '#5f9fdc', p: PAT.ice, k: .16, r: .06, s: 0, seg: 64, nc: 1 }, [LAKE.x, -.68, LAKE.z]); add(k, false); }
 
   // ---- village
-  const k = new Kit(), R = rng(21), lampsV = [];
+  const k = new Kit(), R = rng(21), lampsV = []; k.lod = .72; // village props are never seen very close
   const lamp = (x, z) => { const y = ground(x, z); k.push([x, y, z]); k.cyl(.09, 3.2, { c: '#2b2f45', m: .5, r: .4, rt: .06, s: 0 }, [0, 1.6, 0]); k.cyl(.2, .3, { c: '#2b2f45', m: .5, r: .4 }, [0, .15, 0]); k.box([.4, .5, .4], nc({ c: '#ffd27a', e: .8, s: 0 }), [0, 3.4, 0]); k.cyl(.38, .28, nc({ c: '#2b2f45', rt: .04, seg: 4 }), [0, 3.78, 0], [0, PI / 4, 0]); k.tor(.3, .1, nc({ c: '#1f7d4c', c2: '#0f4a30', p: PAT.needle, r: .9 }), [0, 2.7, .12], [PI / 2, 0, 0]); k.sph(.07, nc({ c: C.red, s: 0 }), [0, 2.45, .22]); k.pop(); lampsV.push(new THREE.Vector3(x, y + 3.4, z)); gl(new THREE.Vector3(x, y + 3.4, z), '#ffb45a', .85, .15, .8); };
   const chalet = (...a) => house(k, out, gl, ...a);
   const cs = ['#7d4b2c', '#946041', '#6d422b', '#a27250'], rs = ['#9c2f38', '#3e5d6e', '#7a3a2c', '#2f6b58'];
@@ -65,11 +78,11 @@ export function buildScenery(scene, level, q) {
   { const p = at(-8.5, 4.5); out.boardStand = [p[0], p[2], level.startYaw + PI]; scene.add(boardPark(mat, out.boardStand)); }
   // forest
   // ragged, drooping branch tips instead of smooth cones
-  const bough = (r, h, seg) => { const g = new THREE.ConeGeometry(r, h, seg, 1), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); if (P.getY(i) > -h / 2 + .01 || Math.hypot(x, z) < .01) continue; const tip = Math.round(Math.atan2(x, z) / (PI * 2 / seg) + seg) % 2; P.setXYZ(i, x * (tip ? .62 : 1.2), P.getY(i) + (tip ? .22 : -.16), z * (tip ? .62 : 1.2)); } g.computeVertexNormals(); return g; };
-  const mk = (h, seg, tiers) => { const p = new Kit(); p.cyl(.16, 1, nc({ c: C.dark, c2: '#3a2417', p: PAT.wood, seg: 6 }), [0, .4, 0]); for (let i = 0; i < tiers; i++) { const t = i / tiers; p.mesh(bough(1.35 * (1 - t * .78), 5.2 / tiers + .75, seg), nc({ c: '#25785a', c2: '#0e3f33', p: PAT.needle, r: .95, s: .9 }), [0, 1.2 + t * 4.7, 0], [0, i * .7, 0]); } return p.geometry(); };
+  const bough = (r, h, seg, open) => { const g = new THREE.ConeGeometry(r, h, seg, 1, open), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); if (P.getY(i) > -h / 2 + .01 || Math.hypot(x, z) < .01) continue; const tip = Math.round(Math.atan2(x, z) / (PI * 2 / seg) + seg) % 2; P.setXYZ(i, x * (tip ? .62 : 1.2), P.getY(i) + (tip ? .22 : -.16), z * (tip ? .62 : 1.2)); } g.computeVertexNormals(); return g; };
+  const mk = (h, seg, tiers) => { const p = new Kit(); p.cyl(.16, 1, nc({ c: C.dark, c2: '#3a2417', p: PAT.wood, seg: 6 }), [0, .4, 0]); for (let i = 0; i < tiers; i++) { const t = i / tiers; p.mesh(bough(1.35 * (1 - t * .78), 5.2 / tiers + .75, seg, seg < 10), nc({ c: '#25785a', c2: '#0e3f33', p: PAT.needle, r: .95, s: .9 }), [0, 1.2 + t * 4.7, 0], [0, i * .7, 0]); } return p.geometry(); };
   const near = [], far = []; const clearRide = (x, z) => out.parking.every(p => Math.hypot(p[0] - x, p[1] - z) > (p[3] ? 14 : 7)); const N = q === 0 ? 1500 : q === 1 ? 2600 : 3800;
   for (let i = 0, t = 0; i < N && t < N * 8; t++) { const a = R() * PI * 2, r = 88 + Math.pow(R(), 1.5) * 760, x = Math.cos(a) * r, z = Math.sin(a) * r; if (inRun(x, z) || !okSpot(x, z, r < 145 ? 8 : 7) || !doorClear(x, z, 4.5) || !clearRide(x, z) || (out.playground && Math.hypot(x - out.playground[0], z - out.playground[1]) < 25)) continue; if (r < 160 && (R() > .28 || Math.abs(Math.atan2(Math.sin(a - sA), Math.cos(a - sA))) < .25)) continue; if (noise(x * .018 + 40, z * .018) < .36 && r > 160) continue; const y = ground(x, z), sl = Math.abs(ground(x + 2, z) - y) + Math.abs(ground(x, z + 2) - y); if (sl > 3 || y > 260) continue; const s = 1 + R() * 1.7 + (r > 200 ? .5 : 0); (r < 195 ? near : far).push(new THREE.Matrix4().compose(new THREE.Vector3(x, y - .3, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, R() * 6, 0)), new THREE.Vector3(s, s * (1.1 + R() * .5), s))); if (r > 140 && r < 480) out.snowTrees.push({ x, y, z, s }); if (r < 280) k.cols.push({ t: 'cone', a: 1.05 * s, b: .1, c: 3 * s, m: rigid([x, y + 3.4 * s, z]), step: -2, bounce: 0, ice: false }); i++; }
-  for (const [l, g, sh] of [[near, mk(1, 14, 5), true], [far, mk(1, 8, 3), false]]) { const im = new THREE.InstancedMesh(g, mat, l.length); l.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = sh; im.receiveShadow = sh; im.computeBoundingSphere(); scene.add(im); }
+  for (const [l, g, sh] of [[near, mk(1, 14, 5), true], [far, mk(1, 8, 3), false]]) { const bins = new Map(); for (const m of l) { const k = sector(m.elements[12], m.elements[14], 10, 320); (bins.get(k) || bins.set(k, []).get(k)).push(m); } for (const b of bins.values()) { const im = new THREE.InstancedMesh(g, mat, b.length); b.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = sh; im.receiveShadow = sh; im.computeBoundingSphere(); im.matrixAutoUpdate = false; scene.add(im); } }
   add(k); out.cols.push(...k.cols.map(c => ({ ...c, step: -2 })));
 
   // warm light spilling onto the snow from lamps and doorways
@@ -99,7 +112,7 @@ export function buildScenery(scene, level, q) {
     // garlands of light and hanging baubles
     const col = ['#ffd98a', '#ffd98a', '#ff5a4a', '#ffd98a', '#62d98c', '#ffd98a', '#6fb0ff']; let a = 0, n = 0;
     for (let y = 10; y < HT - 2;) { const r = vr(y, HT) + .3; const st = 1.5 / Math.max(r, 1.2); a += st; y += st * (4.2 + 4 * (1 - y / HT)) / (PI * 2) * 1.6; gl(new THREE.Vector3(Math.cos(a) * r, y + Math.sin(a * r * .55) * .5, Math.sin(a) * r), col[n++ % 7], .55, 1, 1.5); }
-    for (const [ci, c] of [C.red, C.gold, '#d8e2ff', '#2f7fe0'].entries()) { const bk = new Kit(); bk.sph(1, nc({ c, m: .9, r: .14, s: .1, seg: 15 })); bk.cyl(.22, .3, nc({ c: C.gold, m: 1, r: .3, s: 0 }), [0, 1.05, 0]); const l = []; for (let i = 0; i < 90; i++) { const y = 10 + (HT - 16) * Math.pow(R(), 1.25), an = R() * PI * 2, r = vr(y, HT) + .1, s = (.5 + R() * .8) * (.6 + .8 * (1 - y / HT)); l.push(new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(an) * r, y - .6, Math.sin(an) * r), new THREE.Quaternion(), new THREE.Vector3(s, s, s))); } const im = new THREE.InstancedMesh(bk.geometry(), mat, l.length); l.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = true; im.frustumCulled = false; scene.add(im); }
+    for (const [ci, c] of [C.red, C.gold, '#d8e2ff', '#2f7fe0'].entries()) { const bk = new Kit(); bk.sph(1, nc({ c, m: .9, r: .14, s: .1, seg: 11 })); bk.cyl(.22, .3, nc({ c: C.gold, m: 1, r: .3, s: 0 }), [0, 1.05, 0]); const l = []; for (let i = 0; i < 90; i++) { const y = 10 + (HT - 16) * Math.pow(R(), 1.25), an = R() * PI * 2, r = vr(y, HT) + .1, s = (.5 + R() * .8) * (.6 + .8 * (1 - y / HT)); l.push(new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(an) * r, y - .6, Math.sin(an) * r), new THREE.Quaternion(), new THREE.Vector3(s, s, s))); } const im = new THREE.InstancedMesh(bk.geometry(), mat, l.length); l.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = true; im.frustumCulled = false; scene.add(im); }
     // summit star
     const s = new Kit(); s.star(4.2, 1.9, 1.5, nc({ c: '#ffd35e', m: .35, r: .25, e: .5, s: 0 })); s.star(3.1, 1.3, 1.9, nc({ c: '#fff0bf', m: .2, r: .3, e: .85, s: 0 })); const star = new THREE.Mesh(s.geometry(), mat); star.position.set(0, level.topY + 8, 0); star.scale.setScalar(1.35); scene.add(star); out.star = star;
     const post = new Kit(); post.cyl(1.4, 4.6, { c: '#1d6b4a', c2: '#0f4a36', p: PAT.needle, r: .9, rt: .25 }, [0, level.topY + 2.2, 0]); add(post); out.cols.push(...post.cols.map(c => ({ ...c, step: -3 })));

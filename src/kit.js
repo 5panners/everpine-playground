@@ -32,7 +32,7 @@ export function rigid(pos = ZERO, rot = ZERO) {
 export class Kit {
   constructor() {
     this.pos = []; this.nor = []; this.loc = []; this.c1 = []; this.c2 = []; this.mt = []; this.idx = [];
-    this.M = new THREE.Matrix4(); this.stack = []; this.cols = []; this.step = -1;
+    this.M = new THREE.Matrix4(); this.stack = []; this.cols = []; this.step = -1; this.lod = 1;
   }
   push(pos, rot) { this.stack.push(this.M.clone()); this.M.multiply(rigid(pos, rot)); return this; }
   pop() { this.M.copy(this.stack.pop()); return this; }
@@ -67,7 +67,7 @@ export class Kit {
     return this;
   }
   cyl(rb, h, o, p = ZERO, r = ZERO) {
-    const rt = o.rt ?? rb, seg = o.seg ?? (Math.max(rb, rt) > 1.2 ? 32 : Math.max(rb, rt) > .3 ? 20 : 10);
+    const rt = o.rt ?? rb, seg = o.seg ?? Math.max(6, Math.round((Math.max(rb, rt) > 1.2 ? 32 : Math.max(rb, rt) > .3 ? 20 : 10) * this.lod));
     const g = cached(`c${rb},${rt},${h},${seg},${o.rad}`, () => {
       const b = Math.min(o.rad ?? .07, h * .3, Math.max(rb, rt) * .4), H = h / 2, pts = [];
       const P = (x, y) => pts.push(new THREE.Vector2(Math.max(x, 0), y));
@@ -81,14 +81,14 @@ export class Kit {
     return this;
   }
   sph(rad, o, p = ZERO, r = ZERO, s = null) {
-    const seg = o.seg ?? (rad > 1 ? 28 : rad > .25 ? (o.p === 12 ? 34 : 18) : (o.p === 12 && rad > .12 ? 22 : 10));
+    const seg = o.seg ?? Math.max(7, Math.round((rad > 1 ? 28 : rad > .25 ? (o.p === 12 ? 34 : 18) : (o.p === 12 && rad > .12 ? 22 : 10)) * this.lod));
     this.mesh(cached(`s${rad},${seg}`, () => new THREE.SphereGeometry(rad, seg, Math.ceil(seg * .7))), o, p, r, s);
     if (s) this.col('ell', rad * s[0], rad * s[1], rad * s[2], o, p, r); else this.col('sph', rad, 0, 0, o, p, r);
     return this;
   }
   // torus lying flat (axis = local Y)
   tor(R, rad, o, p = ZERO, r = ZERO, arc = Math.PI * 2) {
-    const g = cached(`t${R},${rad},${arc},${o.seg}`, () => { const t = new THREE.TorusGeometry(R, rad, 10, o.seg ?? (R > .6 ? 36 : 18), arc); t.rotateX(-Math.PI / 2); return t; });
+    const seg = o.seg ?? Math.round((R > .6 ? 36 : 18) * this.lod), g = cached(`t${R},${rad},${arc},${seg},${this.lod}`, () => { const t = new THREE.TorusGeometry(R, rad, this.lod < 1 ? 6 : 10, seg, arc); t.rotateX(-Math.PI / 2); return t; });
     this.mesh(g, o, p, r);
     if (arc > 6) this.col('tor', R, rad, 0, o, p, r);
     return this;

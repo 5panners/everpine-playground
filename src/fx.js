@@ -14,8 +14,9 @@ export class Particles {
   spark(p, n = 14, color = '#ffd36a', v = 3) { for (let i = 0; i < n; i++) { const u = Math.random() * 2 - 1, a = Math.random() * 6.28, r = Math.sqrt(1 - u * u) * v * (.4 + Math.random() * .6); this.add(p.x, p.y, p.z, Math.cos(a) * r, u * v, Math.sin(a) * r, .5 + Math.random() * .5, .12, color, { add: 1, g: 3, k: 2.2, a: 1 }); } }
   firework(p, color) { for (let i = 0; i < 110; i++) { const u = Math.random() * 2 - 1, a = Math.random() * 6.28, v = 15 * (.85 + Math.random() * .2), r = Math.sqrt(1 - u * u) * v; this.add(p.x, p.y, p.z, Math.cos(a) * r, u * v, Math.sin(a) * r, 1.4 + Math.random() * .9, .55, i % 5 ? color : '#ffffff', { add: 1, g: 4, k: 3, a: 1, drag: 1.6 }); } }
   update(dt) {
-    for (let i = 0; i < this.n; i++) { const q = this.d[i]; if (q.l <= 0) { this.c[i * 4 + 3] = 0; continue; } q.l -= dt; const f = Math.exp(-q.drag * dt); q.vx *= f; q.vz *= f; q.vy = q.vy * f - q.g * dt; this.p[i * 3] += q.vx * dt; this.p[i * 3 + 1] += q.vy * dt; this.p[i * 3 + 2] += q.vz * dt; const t = Math.max(0, q.l / q.L); this.c[i * 4] = q.r; this.c[i * 4 + 1] = q.gr; this.c[i * 4 + 2] = q.b; this.c[i * 4 + 3] = q.a * Math.min(1, t * 2) * Math.min(1, (1 - t) * 8 + .2); this.s[i * 2] = q.s * (1 + q.grow * (1 - t) * 2); this.s[i * 2 + 1] = q.add; }
-    for (const k of ['position', 'c', 's']) this.g.attributes[k].needsUpdate = true;
+    let live = 0; for (let i = 0; i < this.n; i++) { const q = this.d[i]; if (q.l <= 0) { this.c[i * 4 + 3] = 0; continue; } live++; q.l -= dt; const f = Math.exp(-q.drag * dt); q.vx *= f; q.vz *= f; q.vy = q.vy * f - q.g * dt; this.p[i * 3] += q.vx * dt; this.p[i * 3 + 1] += q.vy * dt; this.p[i * 3 + 2] += q.vz * dt; const t = Math.max(0, q.l / q.L); this.c[i * 4] = q.r; this.c[i * 4 + 1] = q.gr; this.c[i * 4 + 2] = q.b; this.c[i * 4 + 3] = q.a * Math.min(1, t * 2) * Math.min(1, (1 - t) * 8 + .2); this.s[i * 2] = q.s * (1 + q.grow * (1 - t) * 2); this.s[i * 2 + 1] = q.add; }
+    // nothing to send to the graphics card while the air is clear (once more after the last one dies)
+    if (live || this.live) for (const k of ['position', 'c', 's']) this.g.attributes[k].needsUpdate = true; this.live = live;
   }
 }
 
