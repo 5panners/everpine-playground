@@ -59,7 +59,6 @@ export class Audio {
     else if (n === 'check') [72, 76, 79, 84].forEach((m, i) => this.tone(hz(m), hz(m), .8, .1, 'triangle', i * .09));
     else if (n === 'ui') this.tone(720, 900, .07, .07, 'triangle'); else if (n === 'count') this.tone(660, 660, .22, .16, 'triangle'); else if (n === 'go') { this.tone(1320, 1320, .6, .16, 'triangle'); this.tone(990, 990, .6, .1, 'triangle'); }
     else if (n === 'boom') { this.tone(120, 40, .5, .25); this.noise(t, .9, 2400, .12); this.noise(t + .25, .8, 6000, .05, 'highpass'); }
-    else if (n === 'rumble') { this.noise(t, .5, 130, .5 * v, 'lowpass'); this.noise(t, .4, 600, .08 * v, 'lowpass'); }
     else if (n === 'win') [67, 72, 76, 79, 84, 88, 91].forEach((m, i) => { this.tone(hz(m), hz(m), 1.4, .13, 'triangle', i * .11); });
   }
   wind(sp, alt) { if (!this.on) return; const t = this.x.currentTime; this.wg.gain.setTargetAtTime(.022 + alt * .035 + Math.min(.32, sp * sp * .00019), t, .15); this.wf.frequency.setTargetAtTime(300 + alt * 200 + sp * 22 + Math.sin(t * .4) * 80, t, .2); }

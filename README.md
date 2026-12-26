@@ -65,7 +65,6 @@ Level 1's route is `REGIONS` in `src/level.js`; levels 2 and 3 are in `src/level
 - Friends see each other riding. Each player has their own presents to unwrap.
 
 ## Everything else to play
-- **Avalanche run:** from the title screen, or ride a snowmobile through the gate by the start. A and D steer, Space jumps, Shift is turbo, hold Q to look back. Golden bells refill turbo. Friends in your room join in.
 - **Microlight and balloon:** E to board, Space up, Shift down, F drops a present you can unwrap on foot.
 - **Ice fishing:** follow the signpost to the frozen lake. Hold to reel, let go when the fish pulls.
 - **Playground:** swings, slide, seesaw and roundabout, by the other signpost.

@@ -13,7 +13,6 @@ import { signpost } from './signs.js';
 import { Balance } from './snowball.js';
 import { Boarder, boardModel, snowAt, FOOT } from './board.js';
 import { Menus } from './ui.js';
-import { Avalanche, LENGTH, line as piste, gate } from './avalanche.js';
 import { Character, CAST, ACCENTS } from './characters.js';
 import { Kit, PAT } from './kit.js';
 import { Particles, Trails } from './fx.js';
@@ -105,14 +104,14 @@ async function start() {
   toast(net ? 'You are in the valley' : 'Climb the Everpine', hint('Drag left to move, right to look', 'WASD to move, Space to jump, Shift to run', 'Left stick moves, A jumps, RT runs, Start pauses'), 5200); if (net) toast('Waiting for friends', 'Anyone with the same password joins right here', 5200);
 }
 function reset() { endAct(false); balance.reset(); dismount(false); presents.reset(); for (const v of rides.list) if (!v.rider) rides.park(v); me.reset(L.start.clone(), L.startYaw); cv.yaw = L.startYaw; cv.pitch = .2; Object.assign(G, { run: 0, running: false, done: false, falls: 0, peak: me.pos.y, best: 0, check: 0, region: -1, from: -1, ease: 0, lookT: -9 }); got = new Set(); $('t-check').hidden = G.mode !== 'cozy'; cam.position.copy(me.pos).add(V(0, 3, 0)).addScaledVector(D, -7); cv.pos.copy(me.pos).add(V(0, 1.2, 0)); $('end').classList.remove('on'); hud(true); if (net) { net.update({ best: 0, done: 0, bells: 0 }); roster(); } }
-function quit() { $('end').classList.remove('on'); leaveAva(); endAct(false); dismount(false); net?.leave(); net = null; for (const r of remotes.values()) dropRemote(r); remotes.clear(); G.st = 'title'; G.paused = false; line.forEach(c => c.root.visible = true); show('title'); document.exitPointerLock?.(); }
+function quit() { $('end').classList.remove('on'); endAct(false); dismount(false); net?.leave(); net = null; for (const r of remotes.values()) dropRemote(r); remotes.clear(); G.st = 'title'; G.paused = false; line.forEach(c => c.root.visible = true); show('title'); document.exitPointerLock?.(); }
 function setPause(p) { G.paused = p; $('pause').classList.toggle('on', p); if (p) { document.exitPointerLock?.(); keys.clear(); inp.x = inp.z = 0; } $('p-room').hidden = !net; $('p-qr').hidden = !net; if (net && p) drawQr($('qr2')); $('p-reset').textContent = net ? 'Back to the start' : 'Restart the climb'; }
 function toLantern() { if (G.st !== 'play' || G.done) return; if (G.act?.board) { dropTo(rider.run); return; } if (G.mode !== 'cozy') { toast('Classic climb', 'No lanterns in this mode. Restart from the menu.'); return; } const c = L.checks[G.check]; endAct(false); dismount(false); fx.puff(me.pos, 18, 3); me.reset(c.pos.clone(), L.startYaw); const s = L.steps[Math.max(0, c.step)], d = V().setFromMatrixColumn(s.base, 0); cv.yaw = me.yaw = Math.atan2(d.x, d.z); G.peak = me.pos.y; fx.puff(me.pos, 18, 3); audio.play('check'); $('back').hidden = true; }
 function lock() { try { const p = canvas.requestPointerLock?.(); p?.catch?.(() => { }); } catch { /* drag to look instead */ } }
 
 // ---------- multiplayer ----------
 function freeRide(r) { if (r.ride) { if (r.ride.rider === r.id) { r.ride.rider = null; r.ride.vy = 0; r.ride.speed = 0; r.ride.roll = 0; r.ride.pos.y = ground(r.ride.pos.x, r.ride.pos.z); rides.place(r.ride); } r.ride = null; } }
-function dropRemote(r) { r.deck && scene.remove(r.deck); r.bm?.parent && scene.remove(r.bm); ava?.dropGhost(r.id); freeRide(r); scene.remove(r.ch.root); r.tag.remove(); world.dyn = world.dyn.filter(c => c !== r.col); }
+function dropRemote(r) { r.deck && scene.remove(r.deck); r.bm?.parent && scene.remove(r.bm); freeRide(r); scene.remove(r.ch.root); r.tag.remove(); world.dyn = world.dyn.filter(c => c !== r.col); }
 const handlers = {
   peer(o, isNew) {
     if (o.spec) { if (isNew && G.st !== 'host') toast('Big screen connected', 'Your climb is on the TV'); return; }
@@ -129,9 +128,6 @@ const handlers = {
     else if (e.k === 'emote') r.ch.play(clamp(e.e | 0, 1, 3));
     else if (e.k === 'race' && G.st !== 'host') countdown(e.mode === 'classic' ? 'classic' : 'cozy', o.name, clamp((+e.at || 0) - net.clock(), 200, 5000), e.lv | 0);
     else if (e.k === 'drop' && nums(e.p) && nums(e.v)) spawnDrop(V(...e.p), V(...e.v).clampLength(0, 30), Math.abs(e.t | 0) % 14);
-    else if (e.k === 'ava') { if (G.st === 'play' && !G.done) startAva('gate', o.name); else if (G.st === 'ava') startAva('gate', o.name); }
-    else if (e.k === 'av') { if (G.st === 'ava' && Array.isArray(e.d) && e.d.length === 4 && e.d.every(Number.isFinite)) ava.ghost(o.id, e.d, o); }
-    else if (e.k === 'avadone') toast(`${o.name} outran the avalanche`, fmt(+e.t || 0), 6000, 'gold');
     else if (e.k === 'done' && G.st !== 'host') { toast(`${o.name} reached the star`, fmt(+e.t || 0), 6000, 'gold'); audio.play('win'); burst(6); }
   }, error(e) { if (e.code === 'room-full') { toast('This room is full', 'Six climbers is the limit. Try another password.', 7000); if (!remotes.size) quit(); } else if (e.code === 'peer-connect-failed') toast('One friend could not connect', 'Their network may block direct connections.', 6000); else console.warn('net', e.code, e.message); },
 };
@@ -193,7 +189,7 @@ function interact() {
   if (a.off) endAct(); else if (a.lift) liftUp(); else if (a.board) startBoard(); else if (a.fish || a.play) startAct(a); else if (a.present) { const [name, line] = presents.open(a.present); hero.play(3); audio.play('check'); audio.play('bell'); const q = a.present.pos.clone(); q.y += 1; fx.spark(q, 40, '#ffd36a', 4); fx.spark(q, 20, '#ff6a8a', 3); toast(name, line, 4200, 'gold'); hud(true); }
   else if (a.ride) mount(a.ride); else dismount();
 }
-function mount(v) { G.gz = null; G.ride = v; v.rider = 'me'; if (v.type !== 'sled') toast(v.type === 'plane' ? 'Christmas microlight' : 'Hot air balloon', hint('Jump goes up, Down goes down, the gift drops presents', `Space up, Shift down, ${v.type === 'plane' ? 'W faster, A and D turn' : 'WASD to drift'}, F drops a present`, 'Hold A to go up, RT to go down, X drops a present'), 5200); me.vel.set(0, 0, 0); me.mantle = null; me.on = null; me.events.length = 0; cv.yaw = v.yaw; G.lookT = -9; audio.play('bounce'); }
+function mount(v) { G.ride = v; v.rider = 'me'; if (v.type !== 'sled') toast(v.type === 'plane' ? 'Christmas microlight' : 'Hot air balloon', hint('Jump goes up, Down goes down, the gift drops presents', `Space up, Shift down, ${v.type === 'plane' ? 'W faster, A and D turn' : 'WASD to drift'}, F drops a present`, 'Hold A to go up, RT to go down, X drops a present'), 5200); me.vel.set(0, 0, 0); me.mantle = null; me.on = null; me.events.length = 0; cv.yaw = v.yaw; G.lookT = -9; audio.play('bounce'); }
 function dismount(place = true) {
   const v = G.ride; if (!v) return; G.ride = null; v.rider = null; v.speed = v.vx = v.vz = v.vy = 0; v.burn = false; v.pos.y = ground(v.pos.x, v.pos.z); v.grounded = true; v.roll = 0; rides.place(v); audio.engine(null); hero.root.rotation.x = 0;
   if (!place) return; const rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw); let q = null;
@@ -205,7 +201,6 @@ function rideUpdate(dt) {
   const flying = v.type !== 'sled', up = !still && (keys.has('j') || touch.held || G.padA), down = !still && (inp.sprint && !touch.run || keys.has('s') || touch.boost);
   const ev = rides.drive(v, dt, { gas: still ? 0 : -raw.y, turn: still ? 0 : raw.x, boost: inp.sprint, jump: inp.jump, up, down }); inp.jump = false; v.burn = up;
   for (const e of ev) { if (e === 'jump') audio.play('jump'); else if (e === 'land') { audio.play('land', 1); fx.puff(v.pos, 22, 4, .5, '#ffffff', 2); cv.shake = .3; } else if (e === 'bump') { if (G.now - (G.bt || 0) > .5) { G.bt = G.now; audio.play('hard'); cv.shake = .2; } } else if (e === 'hit') { audio.play('hit'); cv.shake = .35; fx.puff(v.pos, 12, 3, .3); } }
-  { const dx = v.pos.x - gatePos.x, dz = v.pos.z - gatePos.z, along = dx * D.x + dz * D.z, side = dx * Q.x + dz * Q.z; if (G.gz !== null && G.gz !== undefined && Math.sign(along) !== Math.sign(G.gz) && Math.abs(side) < 2.6 && Math.abs(along) < 3) { G.gz = null; setTimeout(() => { if (G.st === 'play' && G.ride === v) raceAva(); }, 0); } else G.gz = along; }
   me.pos.copy(v.pos); me.vel.set(v.vx, 0, v.vz); me.yaw = v.yaw; G.drop = Math.max(0, (G.drop || 0) - dt); me.grounded = true; me.on = null; me.inWind = false; G.peak = me.pos.y; G.from = -1;
   const sp = Math.abs(v.speed); audio.engine(v.type === 'balloon' ? (v.burn ? .15 : null) : v.type === 'plane' ? .35 + sp / 40 : Math.min(1, sp / 25));
   if (flying) { if (v.type === 'plane' && !v.grounded && Math.random() < dt * 30) fx.add(v.pos.x - Math.sin(v.yaw) * 2.4, v.pos.y + .9, v.pos.z - Math.cos(v.yaw) * 2.4, 0, -.2, 0, 1.6, .2, ['#ff6a6a', '#ffd36a', '#8fe0a8'][Math.floor(G.now * 8) % 3], { add: 1, k: 1.8, a: .8 }); }
@@ -220,45 +215,6 @@ function dropPresent() {
 }
 // land on whatever is underneath: a platform, a roof, or the snow
 function spawnDrop(p, vel, toy) { presents.drop(p, vel, q => { const l = world.near(q.x, q.y - 1, q.z, 2.5, []).filter(c => !c.soft), top = world.down(l, q.x, q.y + .2, q.z, 3); return Math.max(ground(q.x, q.z), top ?? -1e9); }, toy); }
-
-// ---------- avalanche run ----------
-// A separate mountain. The climb is frozen while you're on it and carries on from the same spot afterwards.
-let ava = null; const gatePos = L.start.clone().addScaledVector(D, 10).addScaledVector(Q, 13.3); gatePos.y = ground(gatePos.x, gatePos.z); scene.add(gate(gatePos, L.startYaw, S.mat));
-function startAva(from, who) {
-  if (G.st === 'ava') { ava.start(cfg.char, cfg.accents[cfg.char], scene.environment); } else {
-    endAct(); if (G.ride) { const v = G.ride; dismount(); if (from === 'gate') { rides.park(v); me.reset(gatePos.clone().addScaledVector(D, -5).setY(gatePos.y + .3), L.startYaw); cv.yaw = L.startYaw; } }
-    ava ||= new Avalanche(); G.back = G.st === 'play' ? 'play' : 'title'; G.st = 'ava'; ava.start(cfg.char, cfg.accents[cfg.char], scene.environment); post.rp.scene = ava.scene;
-  }
-  G.paused = false; keys.clear(); inp.jump = false; document.exitPointerLock?.(); show('hud'); $('hud').classList.add('ava'); $('avaend').classList.remove('on'); $('pause').classList.remove('on'); $('end').classList.remove('on'); $('act').hidden = true; $('tags').hidden = true; $('mp').hidden = true;
-  toast(who ? `${who} started an avalanche run` : 'Outrun the avalanche', hint('Steer with your left thumb. Bells refill turbo.', 'A and D steer, Space jumps, Shift turbo, hold Q to look back', 'Left stick steers, A jumps, RT turbo, hold RB to look back'), 4200);
-}
-function leaveAva() {
-  if (G.st !== 'ava') return; G.st = G.back; post.rp.scene = scene; G.paused = false; keys.clear(); audio.engine(null); G.gz = null; $('hud').classList.remove('ava'); $('avaend').classList.remove('on'); $('tags').hidden = false; $('count').textContent = ''; cv.fov = 58; post.fin.uniforms.uSpeed.value = 0;
-  if (G.st === 'play') { show('hud'); $('mp').hidden = !net; hud(true); if (!TOUCH) lock(); } else show('title');
-}
-function raceAva() { const who = net && G.st === 'play'; if (who) net.event({ k: 'ava' }); startAva('gate'); }
-function avaPanel(title, note) { $('av-title').textContent = title; $('av-note').textContent = note; $('av-go').hidden = !G.paused; $('avaend').classList.add('on'); }
-function avaPause(p) { if (ava.state === 'won' || ava.state === 'lost') return; G.paused = p; keys.clear(); if (p) avaPanel('Catch your breath', 'The avalanche is being polite and waiting.'); else $('avaend').classList.remove('on'); }
-function avaUpdate(dt) {
-  readInput(dt); if (G.paused) { audio.engine(null); return; }
-  const raw = G.raw, was = ava.state;
-  const ev = ava.update(dt, { gas: -raw.y, turn: raw.x, boost: inp.sprint || touch.boost, jump: inp.jump }); inp.jump = false; const back = keys.has('cl') || G.padBack;
-  ava.moveGhosts(dt); ava.camera(cam, dt, back); const c = $('count'), say = t => { c.textContent = t; c.style.animation = 'none'; c.offsetWidth; c.style.animation = ''; };
-  if (ava.wait > 0 && c.textContent !== String(Math.ceil(ava.wait))) say(String(Math.ceil(ava.wait)));
-  for (const e of ev) {
-    if (e === 'tick') audio.play('count'); else if (e === 'go') { audio.play('go'); say('Go!'); setTimeout(() => c.textContent = '', 800); }
-    else if (e === 'jump') audio.play('jump'); else if (e === 'land') audio.play('land', 1); else if (e === 'bigair') { audio.play('land', 1); audio.play('check'); toast('Big air!', 'Turbo topped up', 1400, 'gold'); }
-    else if (e === 'bell') audio.play('bell'); else if (e === 'crash') { audio.play('poof'); audio.play('hit'); }
-    else if (e === 'won' || e === 'caught') {
-      const won = e === 'won', old = store.get('ava.best', 0); if (won) { audio.play('win'); if (!old || ava.t < old) store.set('ava.best', ava.t); net?.event({ k: 'avadone', t: ava.t }); } else audio.play('poof');
-      const run = ava.t; setTimeout(() => { if (G.st !== 'ava' || (ava.state !== 'won' && ava.state !== 'lost') || ava.t !== run) return; G.paused = false; avaPanel(won ? 'You outran it!' : 'Buried!', won ? `Time ${fmt(run)}, ${ava.score} of ${ava.bells.length} bells. ${!old || run < old ? 'Your best run yet.' : `Your best is ${fmt(old)}.`}` : `The avalanche got you ${Math.round(LENGTH - ava.z)} m from the finish. ${ava.score} bells.`); }, won ? 1800 : 2600);
-    }
-  }
-  const run = ava.state === 'run', near = clamp(1 - ava.gap / 55, 0, 1); G.rum = (G.rum || 0) - dt; if (G.rum <= 0 && ava.state !== 'count') { G.rum = .22; audio.play('rumble', ava.state === 'won' ? .15 : .25 + near * .75); }
-  audio.engine(run ? Math.min(1, ava.v / 38) : null); audio.wind(ava.v * .8, .5); post.fin.uniforms.uSpeed.value = run ? clamp((ava.v - 27) / 20, 0, .8) : 0;
-  $('av-left').textContent = Math.max(0, Math.round(LENGTH - ava.z)); $('av-time').textContent = fmt(ava.t); $('av-speed').textContent = Math.round(ava.v * 3.6); $('av-gap').textContent = Math.max(0, Math.round(ava.gap)); $('av-near').style.width = near * 100 + '%'; $('av-turbo').style.width = ava.boost * 100 + '%'; $('avhud').classList.toggle('danger', run && ava.gap < 25); $('t-boost').hidden = false; $('t-boost').textContent = 'Turbo'; $('t-jump').textContent = 'Jump'; $('t-drop').hidden = true;
-  if (net && G.back === 'play') { G.ns = (G.ns || 0) - dt; if (G.ns <= 0) { G.ns = .08; net.event({ k: 'av', d: [ava.x, ava.y, ava.z, ava.yaw] }); } }
-}
 
 // ---------- snowboarding ----------
 const rider = new Boarder(S.snowTrees), myBoard = new THREE.Mesh(boardModel(), S.mat), stand = V(S.boardStand[0], 0, S.boardStand[1]); stand.y = ground(stand.x, stand.z); myBoard.castShadow = true; myBoard.visible = false; scene.add(myBoard);
@@ -364,9 +320,9 @@ function actUpdate(dt) {
 // ---------- menus: keyboard and controller ----------
 const isOn = id => $(id).classList.contains('on');
 const menus = new Menus({
-  layer: () => isOn('settings') ? $('settings') : isOn('avaend') ? $('avaend') : isOn('end') ? $('end') : isOn('pause') ? $('pause') : G.st === 'title' ? $('title') : G.st === 'select' ? $('select') : G.st === 'hostin' ? $('hostin') : G.st === 'host' ? $('host') : null,
-  first: (root, all) => ({ title: $('b-solo'), select: $('go').disabled ? $('s-back') : $('go'), pause: $('p-go'), end: $('e-next').hidden ? $('e-stay') : $('e-next'), avaend: $('av-go').hidden ? $('av-again') : $('av-go'), hostin: $('hpw'), settings: root.querySelector('[data-q][aria-pressed="true"]') }[root.id] || all[0]),
-  back: root => { const id = { settings: 's-close', pause: 'p-go', end: 'e-stay', select: 's-back', hostin: 'h-back', host: 'h-quit', avaend: G.paused ? 'av-go' : 'av-back' }[root.id]; if (id) $(id).click(); },
+  layer: () => isOn('settings') ? $('settings') : isOn('end') ? $('end') : isOn('pause') ? $('pause') : G.st === 'title' ? $('title') : G.st === 'select' ? $('select') : G.st === 'hostin' ? $('hostin') : G.st === 'host' ? $('host') : null,
+  first: (root, all) => ({ title: $('b-solo'), select: $('go').disabled ? $('s-back') : $('go'), pause: $('p-go'), end: $('e-next').hidden ? $('e-stay') : $('e-next'), hostin: $('hpw'), settings: root.querySelector('[data-q][aria-pressed="true"]') }[root.id] || all[0]),
+  back: root => { const id = { settings: 's-close', pause: 'p-go', end: 'e-stay', select: 's-back', hostin: 'h-back', host: 'h-quit' }[root.id]; if (id) $(id).click(); },
   cycle: d => { if (G.st === 'select') pick(sel + d); },
   onPad: () => { G.hintKey = null; if (G.mode) modeline(); },
 });
@@ -379,7 +335,6 @@ const K = { KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', Arrow
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') { if (e.key === 'Enter' && G.st === 'select') { e.preventDefault(); start(); } return; }
   if (G.st === 'select' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { pick(sel + (e.code === 'ArrowRight' ? 1 : -1)); return; }
-  if (G.st === 'ava') { if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) avaPause(!G.paused); } else if (K[e.code] && !G.paused) { if (K[e.code] === 'j' && !e.repeat) inp.jump = true; keys.add(K[e.code]); e.preventDefault(); } return; }
   if (G.st !== 'play') return; if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) { setPause(!G.paused); if (!G.paused) lock(); } return; } if (G.paused) return;
   if (e.code === 'KeyE' && G.act?.fish) { if (!e.repeat) endAct(); e.preventDefault(); return; }
   if (e.code === 'KeyE' && action()) { if (!e.repeat) interact(); e.preventDefault(); return; }
@@ -388,16 +343,16 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { if (K[e.code]) keys.delete(K[e.code]); }); addEventListener('blur', () => keys.clear());
 document.addEventListener('pointerlockchange', () => { const l = document.pointerLockElement === canvas; if (locked && !l && G.st === 'play' && !G.paused && !G.act?.fish && !$('end').classList.contains('on')) setPause(true); locked = l; });
-let drag = null; const look = (dx, dy, k = 1) => { if (G.st === 'ava') return; if (Math.abs(dx) + Math.abs(dy) > 1) G.lookT = G.now; cv.yaw -= dx * .0024 * cfg.sens * k; cv.pitch = clamp(cv.pitch + dy * .0021 * cfg.sens * k, -1.05, 1.35); };
+let drag = null; const look = (dx, dy, k = 1) => { if (Math.abs(dx) + Math.abs(dy) > 1) G.lookT = G.now; cv.yaw -= dx * .0024 * cfg.sens * k; cv.pitch = clamp(cv.pitch + dy * .0021 * cfg.sens * k, -1.05, 1.35); };
 canvas.addEventListener('mousedown', e => { if (G.st === 'select') { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); let b = -1, bd = .8; line.forEach((c, i) => { const d = r.ray.distanceToPoint(c.root.position.clone().add(V(0, .7, 0))); if (d < bd) { bd = d; b = i; } }); if (b >= 0) pick(b); return; } if (TOUCH || G.st !== 'play' || G.act) return; if (!locked) { lock(); drag = [e.clientX, e.clientY]; } else if (G.ride && G.ride.type !== 'sled') dropPresent(); else throwBall(); });
 addEventListener('mouseup', () => drag = null); addEventListener('mousemove', e => { if (G.st !== 'play' || G.paused) return; if (locked) look(clamp(e.movementX, -200, 200), clamp(e.movementY, -200, 200)); else if (drag) { look((e.clientX - drag[0]) * 1.8, (e.clientY - drag[1]) * 1.8); drag = [e.clientX, e.clientY]; } });
 addEventListener('wheel', e => { if (G.st === 'play' && !G.paused) cv.dist = clamp(cv.dist * (1 + Math.sign(e.deltaY) * .09), 3, 12); }, { passive: true });
 let lt = null; canvas.addEventListener('touchstart', e => { if (G.st === 'select') return; e.preventDefault(); for (const t of e.changedTouches) if (t.clientX < innerWidth * .45 && touch.id === null) { touch = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: 0, y: 0 }; const j = $('stick'); j.style.left = t.clientX + 'px'; j.style.top = t.clientY + 'px'; j.classList.add('on'); } else lt = { id: t.identifier, x: t.clientX, y: t.clientY }; }, { passive: false });
 canvas.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) { if (t.identifier === touch.id) { let x = (t.clientX - touch.ox) / 52, y = (t.clientY - touch.oy) / 52; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } touch.x = x; touch.y = y; touch.run = l > 1.25; $('nub').style.transform = `translate(${x * 34}px,${y * 34}px)`; } else if (lt && t.identifier === lt.id) { look(t.clientX - lt.x, t.clientY - lt.y, 2.3); lt.x = t.clientX; lt.y = t.clientY; } } }, { passive: false });
 const tend = e => { for (const t of e.changedTouches) { if (t.identifier === touch.id) { touch = { id: null, x: 0, y: 0 }; $('stick').classList.remove('on'); $('nub').style.transform = ''; } if (lt && t.identifier === lt.id) lt = null; } }; canvas.addEventListener('touchend', tend); canvas.addEventListener('touchcancel', tend);
-const hold = (id, dn, up) => { $(id).addEventListener('pointerdown', e => { e.preventDefault(); dn(); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $(id).addEventListener(n, () => up?.()); }; hold('t-jump', () => { inp.jump = true; touch.held = true; }, () => touch.held = false); hold('t-check', toLantern); hold('f-act', () => fbtn.down = true, () => fbtn.down = false); $('f-leave').addEventListener('click', () => endAct()); hold('t-drop', dropPresent); hold('act', interact); hold('t-pause', () => G.st === 'ava' ? avaPause(true) : setPause(true)); hold('t-boost', () => touch.boost = true, () => touch.boost = false);
+const hold = (id, dn, up) => { $(id).addEventListener('pointerdown', e => { e.preventDefault(); dn(); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $(id).addEventListener(n, () => up?.()); }; hold('t-jump', () => { inp.jump = true; touch.held = true; }, () => touch.held = false); hold('t-check', toLantern); hold('f-act', () => fbtn.down = true, () => fbtn.down = false); $('f-leave').addEventListener('click', () => endAct()); hold('t-drop', dropPresent); hold('act', interact); hold('t-pause', () => setPause(true)); hold('t-boost', () => touch.boost = true, () => touch.boost = false);
 let pad = {}; function gamepad(dt) {
-  const g = [...(navigator.getGamepads?.() || [])].find(Boolean); G.padA = G.padBack = false; if (!g) return null;
+  const g = [...(navigator.getGamepads?.() || [])].find(Boolean); G.padA = false; if (!g) return null;
   const dz = v => Math.abs(v) < .16 ? 0 : v, b = i => g.buttons[i]?.pressed, busy = G.menu, on = (i, f) => { if (b(i) && !pad[i] && !busy) f(); pad[i] = b(i); };
   // while a menu is up, just remember what is held so it doesn't fire when the menu closes
   if (busy) { g.buttons.forEach((x, i) => pad[i] = x.pressed); return { x: 0, y: 0, held: false, run: false }; }
@@ -406,7 +361,6 @@ let pad = {}; function gamepad(dt) {
     look(dz(g.axes[2]) * 1300 * dt, dz(g.axes[3]) * 900 * dt);
     on(0, () => inp.jump = true); on(1, () => { if (G.act?.fish) endAct(); }); on(2, () => G.ride && G.ride.type !== 'sled' ? dropPresent() : throwBall()); on(3, toLantern); on(4, () => G.act?.fish ? endAct() : interact()); on(8, race); on(9, () => setPause(true)); on(12, () => emote(1)); on(13, () => emote(2)); on(15, () => emote(3));
   }
-  if (G.st === 'ava') { on(0, () => inp.jump = true); on(9, () => avaPause(true)); G.padBack = b(5); }
   return { x: dz(g.axes[0]), y: dz(g.axes[1]), held: b(0), run: b(7) || b(1) || b(10) };
 }
 function readInput(dt) { const p = gamepad(dt); let x = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0), y = (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0); if (keys.has('cl') || keys.has('cr')) G.lookT = G.now; if (keys.has('cl')) cv.yaw += 2.2 * dt; if (keys.has('cr')) cv.yaw -= 2.2 * dt; if (p && (p.x || p.y)) { x = p.x; y = p.y; } if (touch.id !== null) { x = touch.x; y = touch.y; } const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } G.strafe = Math.abs(x) > .5 && Math.abs(x) > Math.abs(y); G.raw = { x, y }; const s = Math.sin(cv.yaw), c = Math.cos(cv.yaw); inp.x = -y * s - x * c; inp.z = -y * c + x * s; inp.held = keys.has('j') || !!touch.held || !!p?.held; inp.sprint = keys.has('s') || !!touch.run || !!p?.run; if (G.paused || G.race > performance.now()) { inp.x = inp.z = 0; inp.jump = inp.held = false; } }
@@ -553,7 +507,6 @@ function step(dt) {
   G.now = (G.now || 0) + dt; const t = wt(); U.uTime.value = G.now; world.tick(t); G.menu = menus.update(dt);
   // in a friends game the music comes from the big screen alone
   const hush = G.st !== 'host' && (!!net || G.st === 'select' && G.multi); audio.hush(hush); $('musnote').hidden = !hush;
-  if (G.st === 'ava') { avaUpdate(dt); return; }
   if (G.st === 'play') playUpdate(dt, t); else if (G.st === 'host') hostCam(dt); else { menuCam(dt, G.now); }
   remoteUpdate(dt); ballsUpdate(dt); presents.update(dt); rides.animate(dt); park.update(dt); flakes.visible = !insideHome(S.homes, cam.position, -.3); for (const m of movers) if (m.mesh) { m.mesh.matrix.copy(m.mat); m.mesh.matrixWorldNeedsUpdate = true; } S.update.forEach(f => f(G.now));
   L.bells.forEach((b, i) => { const g = got.has(i); tm.makeRotationY(G.now * 1.8 + i).setPosition(b.x, b.y + Math.sin(G.now * 2.2 + i) * .1, b.z); if (g) tm.scale(tmp.set(0, 0, 0)); bellM.setMatrixAt(i, tm); }); bellM.instanceMatrix.needsUpdate = true;
@@ -577,7 +530,7 @@ const on = (id, f) => $(id).addEventListener('click', f);
 const openHostForm = () => { G.st = 'hostin'; show('hostin'); $('hmsg').textContent = available() ? '' : $('offline').textContent; if (!TOUCH && menus.mode !== 'pad') $('hpw').focus(); audio.start(); audio.play('ui'); };
 // a phone joins as a climber; a bigger screen becomes the view of everyone's climb
 const friends = () => TOUCH ? toSelect(true) : openHostForm();
-on('h-join', () => toSelect(true)); on('h-back', () => { G.st = 'title'; show('title'); }); $('hostform').addEventListener('submit', e => { e.preventDefault(); openHost(); }); on('h-quit', quit); on('b-solo', () => toSelect(false)); on('b-friends', friends); on('b-ava', () => { audio.start(); startAva(); }); on('av-go', () => avaPause(false)); on('av-again', () => startAva()); on('av-back', leaveAva); on('b-set', () => { $('settings').classList.add('on'); audio.start(); }); on('p-set', () => $('settings').classList.add('on')); on('s-close', () => $('settings').classList.remove('on'));
+on('h-join', () => toSelect(true)); on('h-back', () => { G.st = 'title'; show('title'); }); $('hostform').addEventListener('submit', e => { e.preventDefault(); openHost(); }); on('h-quit', quit); on('b-solo', () => toSelect(false)); on('b-friends', friends); on('b-set', () => { $('settings').classList.add('on'); audio.start(); }); on('p-set', () => $('settings').classList.add('on')); on('s-close', () => $('settings').classList.remove('on'));
 on('prev', () => pick(sel - 1)); on('next', () => pick(sel + 1)); on('s-back', () => { G.st = 'title'; show('title'); }); $('panel').addEventListener('submit', e => { e.preventDefault(); start(); }); on('m-cozy', () => setMode('cozy')); for (const n of [1, 2, 3]) on('m-l' + n, () => { setLevel(n); cfg.level = n; save(); audio.play('ui'); }); on('e-next', () => { setLevel(G.level + 1); cfg.level = G.level; save(); reset(); toast(`Level ${G.level}: ${LEVELS[G.level - 1].name}`, LEVELS[G.level - 1].blurb, 5200); if (!TOUCH) lock(); }); on('m-classic', () => setMode('classic'));
 on('p-go', () => { setPause(false); if (!TOUCH) lock(); }); on('p-reset', () => { setPause(false); reset(); if (!TOUCH) lock(); }); on('p-quit', () => { setPause(false); quit(); }); on('back', toLantern); on('b-race', race); on('p-race', race); on('e-race', race); on('e-stay', () => { $('end').classList.remove('on'); if (!TOUCH) lock(); }); on('e-again', () => { reset(); if (!TOUCH) lock(); }); on('e-quit', quit);
 on('e-emote', () => emote(2)); $('name').value = cfg.name; for (const [id, k] of [['r-music', 'music'], ['r-vol', 'vol'], ['r-sens', 'sens']]) { $(id).value = cfg[k]; $(id).addEventListener('input', () => { cfg[k] = +$(id).value; save(); audio.set(cfg.vol, cfg.music); }); }
@@ -599,7 +552,7 @@ function restore(d) {
   addEventListener('pointerdown', () => audio.start(), { once: true }); addEventListener('keydown', () => audio.start(), { once: true });
 }
 window.claude?.hot?.snapshot?.(snap);
-window.__ground = ground; window.__game = { line, rider, startBoard, liftUp, action, stand, audio, setLevel, get level() { return G.level; }, menus, balance, mountBall, fishing, park, startAct, endAct, avaLib: { line: piste, LENGTH }, dropPresent, startAva, leaveAva, gatePos, D, get ava() { return ava; }, presents, rides, S, interact, snap, restore, G, me, get L() { return L; }, cv, world, cam, step, remotes, inp, reset, start, toSelect, cfg, renderer, post, get net() { return net; }, get hero() { return hero; }, render: () => post.render(.016) };
+window.__ground = ground; window.__game = { line, rider, startBoard, liftUp, action, stand, audio, setLevel, get level() { return G.level; }, menus, balance, mountBall, fishing, park, startAct, endAct, dropPresent, D, presents, rides, S, interact, snap, restore, G, me, get L() { return L; }, cv, world, cam, step, remotes, inp, reset, start, toSelect, cfg, renderer, post, get net() { return net; }, get hero() { return hero; }, render: () => post.render(.016) };
 setTimeout(() => { step(.016); try { renderer.compile(scene, cam); } catch { /* compiled on first draw */ } post.render(.016); $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 900); if (!params.has('manual')) requestAnimationFrame(t => { last = t; frame(t); }); document.body.dataset.ready = 1; if (window.claude?.hot?.ready) window.claude.hot.ready(restore); else restore(window.claude?.hot?.data);
   if (params.has('join') && G.st === 'title') toSelect(true); // the QR code leads straight to joining
 }, 60);
