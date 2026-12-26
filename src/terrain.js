@@ -10,7 +10,8 @@ const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); retur
 
 export const SUN_AZ = Math.atan2(-.60, -.80); // the valley opens toward the sunset
 export const LAKE = { x: -146, z: 62, r: 42 };
-export const BOUND = 270;
+export const BOUND = 480; // how far out anyone can go on foot, by sled or by air
+export const TREE_ZONE = 95; // height only counts as climbing this close to the Everpine
 export function ground(x, z) {
   const r = Math.hypot(x, z);
   let h = (noise(x * .045 + 7, z * .045) - .5) * 1.5 * ss(20, 80, r) + (noise(x * .16, z * .16) - .5) * .22;

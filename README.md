@@ -15,6 +15,12 @@ Only the big-screen host shows a name above each climber, including those on ano
 ## Snowboarding
 Walk to the board stand just behind the start and choose **Go snowboarding**. There are four runs down the valley walls, with kickers, rails and open powder between them. There is no clock. In the air, steer to spin, push up or down to flip and hold Jump to grab; let go and the board levels itself. Ride the chairlift from the bottom to try the next run.
 
+## Roaming
+Walk or drive a snowmobile anywhere in the valley, up the snowboard runs and hills included. Snowmobiles stop only at near-cliffs. Height counts as climbing only near the tree.
+
+## Time of day
+In Settings, **Climb** (the default) turns golden hour into night as you go up. **Cycle** turns day to night on its own, over 2, 6 or 15 minutes, and friends on the same length see the same sky. **Day**, **Sunset** and **Night** hold still.
+
 ## Falls
 When a climber falls more than 8 m, the big screen says so, with the distance, a joke and a slide whistle.
 

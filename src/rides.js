@@ -18,6 +18,7 @@ export function sledModel(col) {
   return k.geometry();
 }
 
+const STEEP = 1.2; // rise over run, about 50 degrees: every snowboard run is drivable
 const COLORS = [C.red, C.green, C.blue, C.orange, C.lilac, C.teal, C.pink];
 export class Rides {
   constructor(scene, mat, world, spots, HT) {
@@ -49,6 +50,9 @@ export class Rides {
     }
     v.yaw -= c.turn * 1.9 * dt * Math.max(-1, Math.min(1, v.speed / 5)) * (v.grounded ? 1 : .5);
     const grip = Math.min(1, dt * (!v.grounded ? .3 : ice ? 1.2 : 7)); v.vx += (Math.sin(v.yaw) * v.speed - v.vx) * grip; v.vz += (Math.cos(v.yaw) * v.speed - v.vz) * grip;
+    // anywhere you like, short of driving up a cliff
+    const sp = Math.hypot(v.vx, v.vz);
+    if (v.grounded && sp > .3) { const ux = v.vx / sp, uz = v.vz / sp; if (ground(p.x + ux * 3, p.z + uz * 3) - ground(p.x - ux * 3, p.z - uz * 3) > 6 * STEEP) { p.x -= ux * .25; p.z -= uz * .25; v.vx = v.vz = v.speed = 0; ev.push('bump'); } }
     p.x += v.vx * dt; p.z += v.vz * dt;
     const r = Math.hypot(p.x, p.z); if (r > BOUND) { p.x *= BOUND / r; p.z *= BOUND / r; v.speed *= .5; }
     // walls, trees, props and parked machines

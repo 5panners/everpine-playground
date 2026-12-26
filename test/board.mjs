@@ -28,6 +28,6 @@ ok(await S(() => window.__game.rider.grounded && window.__game.rider.down <= 0),
 await S(() => { const r = window.__game.rider; r.grounded = false; r.vy = 2; r.pos.y += .6; r.air = 1; r.flip = Math.PI; }); await S(() => { const g = window.__game, r = g.rider; for (let i = 0; i < 90 && !r.grounded; i++) { r.flip = Math.PI; g.step(.033); } });
 ok(await S(() => window.__game.rider.down > 0), 'landing upside down is a wipeout'); await step(45); ok(await S(() => window.__game.rider.down <= 0), 'and you get back up');
 await p.keyboard.press('r'); await step(3); ok(await S(() => Math.hypot(window.__game.rider.pos.x, window.__game.rider.pos.z) > 390), 'R goes back to the top of the run');
-await S(() => window.__game.endAct()); await step(10); const me = await S(() => window.__game.me.pos.toArray()); ok(await S(() => !window.__game.G.act) && Math.hypot(me[0], me[2]) < 70, 'taking the board off up the mountain brings you home');
+await S(() => window.__game.endAct()); await step(10); const me = await S(() => window.__game.me.pos.toArray()); ok(await S(() => !window.__game.G.act) && Math.hypot(me[0], me[2]) > 390, 'take the board off up the mountain and you can walk from there');
 ok(!errs.length, 'no page errors', errs.join(' | '));
 await b.close(); process.exit(fails ? 1 : 0);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildLevel, treeColliders, LEVELS, treeR } from './level.js';
 import { World, Player } from './physics.js';
-import { ground, onIce, BOUND } from './terrain.js';
+import { ground, onIce, BOUND, TREE_ZONE } from './terrain.js';
 import { U, setProgress, light, skyDome, snowfall, surface } from './materials.js';
 import { buildScenery, levelMeshes } from './scenery.js';
 import { insideHome } from './homes.js';
@@ -25,7 +25,7 @@ import { drawQr } from './qr.js';
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), damp = (r, dt) => 1 - Math.exp(-r * dt);
 const params = new URLSearchParams(location.search), TOUCH = matchMedia('(pointer:coarse)').matches;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('everpine.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('everpine.' + k, JSON.stringify(v)); } catch { /* storage may be off */ } } };
-const cfg = Object.assign({ q: TOUCH ? 1 : 2, sens: 1, music: .7, vol: .8, name: '', char: 'pip', accents: {}, mode: 'cozy' }, store.get('cfg', {})); const save = () => store.set('cfg', cfg);
+const cfg = Object.assign({ sky: 'climb', dayLen: 6, q: TOUCH ? 1 : 2, sens: 1, music: .7, vol: .8, name: '', char: 'pip', accents: {}, mode: 'cozy' }, store.get('cfg', {})); const save = () => store.set('cfg', cfg);
 if (params.has('q')) cfg.q = +params.get('q');
 const fmt = t => { const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`; };
 
@@ -57,6 +57,7 @@ const cv = { yaw: 0, pitch: .24, dist: 6.4, d: 6.4, pos: V(), tgt: V(), shake: 0
 const inp = { x: 0, z: 0, jump: false, held: false, sprint: false }, keys = new Set(); let locked = false, touch = { x: 0, y: 0, id: null };
 const wt = () => ((net ? net.clock() : performance.timeOrigin + performance.now()) / 1000) % 36000;
 const alt = () => Math.max(0, me.pos.y - L.start.y);
+const atTree = p => Math.hypot(p.x, p.z) < TREE_ZONE;
 
 function toast(a, b = '', ms = 2600, cls = '') { const e = document.createElement('div'); e.className = 'toast ' + cls; const h = document.createElement('b'); h.textContent = a; e.append(h); if (b) { const s = document.createElement('span'); s.textContent = b; e.append(s); } $('toasts').append(e); while ($('toasts').children.length > 3) $('toasts').firstChild.remove(); setTimeout(() => { e.classList.add('bye'); setTimeout(() => e.remove(), 400); }, ms); }
 const show = (...ids) => document.querySelectorAll('.scr').forEach(e => e.classList.toggle('on', ids.includes(e.id)));
@@ -278,8 +279,7 @@ function startBoard() { G.act = { board: true }; G.boardRun = (G.boardRun ?? -1)
 function liftUp() { G.boardRun = (rider.run + 1) % 4; dropTo(G.boardRun); toast('Up the chairlift', 'A different run this time', 2600); }
 function endBoard(place, at) {
   myBoard.visible = false; $('boardui').classList.remove('on'); $('hud').classList.remove('boarding'); hero.lean.rotation.y = 0; hero.root.rotation.set(0, hero.root.rotation.y, 0); if (!place) return;
-  const near = Math.hypot(rider.pos.x, rider.pos.z) < BOUND - 6, q = at || (near ? rider.pos.clone().setY(rider.pos.y + .2) : stand.clone().addScaledVector(D, 1.8).setY(stand.y + .3));
-  me.reset(q, near ? rider.yaw : L.startYaw); if (!near) cv.yaw = L.startYaw; G.peak = me.pos.y;
+  me.reset(at || rider.pos.clone().setY(rider.pos.y + .2), rider.yaw); G.peak = me.pos.y;
 }
 function boardUpdate(dt) {
   const still = G.paused || G.race > performance.now(), raw = G.raw || { x: 0, y: 0 }, hold = keys.has('j') || touch.held || G.padA;
@@ -452,8 +452,8 @@ function playUpdate(dt, t) {
     else if (e === 'bounce') { if (L.steps[G.from + 1]?.bounce) G.from++; audio.play('bounce'); hero.squash(5); fx.spark(me.pos, 10, '#ffd0e4'); }
     else if (e === 'mantle') { audio.play('mantle'); }
     else if (e[0] === 'land') { const v = e[1], drop = G.peak - me.pos.y; hero.squash(-clamp(v * .3, 1, 6)); if (v > 20) { audio.play('poof'); fx.puff(me.pos, 34, 5, .6, '#ffffff', 3); cv.shake = .5; } else { audio.play('land', clamp(v / 14, .3, 1)); fx.puff(me.pos, 7, 1.7, .24); } if (drop > 8 && !G.done) net?.event({ k: 'fall', d: Math.round(drop) }); if (drop > 14 && !G.done) { G.falls++; toast(`−${Math.round(drop)} m`, FALLS[G.falls % FALLS.length], 3200, 'fall'); } G.peak = me.pos.y; }
-  } me.events.length = 0; if (me.pos.y > G.peak) G.peak = me.pos.y; if (me.inWind) { G.peak = me.pos.y; if (Math.random() < dt * 30) fx.add(me.pos.x + (Math.random() - .5) * 2, me.pos.y - 1, me.pos.z + (Math.random() - .5) * 2, 0, 11, 0, .7, .12, '#dff2ff', { a: .7 }); }
-  const a = alt(); if (a > G.best && !G.ride && !G.act) { G.best = a; if (net && a - (G.sent || 0) > 5) { G.sent = a; } }
+  } me.events.length = 0; if (me.pos.y > G.peak || me.grounded && !me.on) G.peak = me.pos.y; // walking down a hill isn't falling if (me.inWind) { G.peak = me.pos.y; if (Math.random() < dt * 30) fx.add(me.pos.x + (Math.random() - .5) * 2, me.pos.y - 1, me.pos.z + (Math.random() - .5) * 2, 0, 11, 0, .7, .12, '#dff2ff', { a: .7 }); }
+  const a = alt(); if (a > G.best && !G.ride && !G.act && atTree(me.pos)) { G.best = a; if (net && a - (G.sent || 0) > 5) { G.sent = a; } }
   const on = me.on; if (me.grounded && on && on.step >= 0) {
     const st = L.steps[on.step]; if (st && st.region > G.region) { G.region = st.region; const g = L.regions[st.region]; $('rn').textContent = g.name; $('rs').textContent = g.sub; const c = $('region'); c.classList.remove('go'); c.offsetWidth; c.classList.add('go'); audio.setZone(Math.min(3, st.region >> 1)); }
     if (G.mode === 'cozy') { let c = G.check; for (let i = c + 1; i < L.checks.length; i++) if (on.step >= L.checks[i].step) c = i; if (c > G.check) { G.check = c; toast('Lantern lit', hint('Tap the arrow to come back here', 'Press R to come back here', 'Press Y to come back here'), 2600, 'gold'); audio.play('check'); fx.spark(L.checks[c].pos, 24, '#ffb45a', 4); } }
@@ -471,8 +471,10 @@ function playUpdate(dt, t) {
   const dist = G.ride ? Math.max(cv.dist, { sled: 7.5, plane: 11, balloon: 17 }[G.ride.type]) : G.act ? (G.act.fish ? 5.5 : G.act.ball ? 7 : 8) : indoors ? Math.min(cv.dist, 3.8) : cv.dist;
   const wantP = tmp.copy(me.pos); wantP.y += G.ride?.type === 'balloon' ? 3.6 : 1.25; const k = damp(16, dt); cv.pos.x += (wantP.x - cv.pos.x) * k; cv.pos.z += (wantP.z - cv.pos.z) * k; cv.pos.y += (wantP.y - cv.pos.y) * damp(me.grounded ? 9 : Math.abs(me.vel.y) > 16 ? 22 : 7, dt);
   if (G.done && G.now - G.doneAt < 7) { cv.yaw += dt * .5; cv.pitch += (.13 - cv.pitch) * damp(2, dt); }
-  const cp = Math.cos(cv.pitch), dir = V(-Math.sin(cv.yaw) * cp, Math.sin(cv.pitch), -Math.cos(cv.yaw) * cp), near = world.near(cv.pos.x + dir.x * 3.4, cv.pos.y + dir.y * 3.4, cv.pos.z + dir.z * 3.4, dist * .7 + 1.5, []).filter(c => !c.soft), hit = Math.max(1.1, world.ray(near, cv.pos, dir, dist, .22)); cv.d += (hit - cv.d) * (hit < cv.d ? damp(26, dt) : damp(4, dt));
-  cam.position.copy(cv.pos).addScaledVector(dir, cv.d); cv.shake *= Math.exp(-6 * dt); cam.position.y += Math.sin(G.now * 60) * cv.shake * .16; if (G.act?.board) cam.position.y = Math.max(cam.position.y, snowAt(cam.position.x, cam.position.z) + 1.3); cam.lookAt(cv.pos.x, cv.pos.y + .25, cv.pos.z); const fall = clamp((-me.vel.y - 15) / 30, 0, 1); cv.fov += ((58 + (inp.sprint && sp > 6 ? 5 : 0) + fall * 16) - cv.fov) * damp(5, dt); post.fin.uniforms.uSpeed.value = fall; audio.wind(Math.hypot(me.vel.x, me.vel.y, me.vel.z) * (G.act?.board ? .9 : me.grounded ? .3 : 1), clamp(a / 240, 0, 1)); hero.root.visible = cv.d > 1.3; hud();
+  const hill = Math.hypot(me.pos.x, me.pos.z) > 150, behind = hill ? Math.atan2(ground(me.pos.x - Math.sin(cv.yaw) * dist, me.pos.z - Math.cos(cv.yaw) * dist) - ground(me.pos.x, me.pos.z), dist) : -9;
+  G.lift = (G.lift ?? 0) + (Math.max(0, Math.min(1.1, behind + .16) - cv.pitch) - (G.lift ?? 0)) * damp(6, dt); const pitch = cv.pitch + G.lift;
+  const cp = Math.cos(pitch), dir = V(-Math.sin(cv.yaw) * cp, Math.sin(pitch), -Math.cos(cv.yaw) * cp), near = world.near(cv.pos.x + dir.x * 3.4, cv.pos.y + dir.y * 3.4, cv.pos.z + dir.z * 3.4, dist * .7 + 1.5, []).filter(c => !c.soft), hit = Math.max(1.1, world.ray(near, cv.pos, dir, dist, .22)); cv.d += (hit - cv.d) * (hit < cv.d ? damp(26, dt) : damp(4, dt));
+  cam.position.copy(cv.pos).addScaledVector(dir, cv.d); cv.shake *= Math.exp(-6 * dt); cam.position.y += Math.sin(G.now * 60) * cv.shake * .16; if (hill) cam.position.y = Math.max(cam.position.y, snowAt(cam.position.x, cam.position.z) + 1.1); cam.lookAt(cv.pos.x, cv.pos.y + .25, cv.pos.z); const fall = clamp((-me.vel.y - 15) / 30, 0, 1); cv.fov += ((58 + (inp.sprint && sp > 6 ? 5 : 0) + fall * 16) - cv.fov) * damp(5, dt); post.fin.uniforms.uSpeed.value = fall; audio.wind(Math.hypot(me.vel.x, me.vel.y, me.vel.z) * (G.act?.board ? .9 : me.grounded ? .3 : 1), clamp(a / 240, 0, 1)); hero.root.visible = cv.d > 1.3; hud();
   void y0;
 }
 // sit the climber on the saddle
@@ -491,7 +493,7 @@ function remoteUpdate(dt) {
     if (v && v.rider !== 'me') { r.ride = v; v.rider = r.id; v.pos.copy(r.pos); v.yaw = A[4] + dy * f; v.speed = A[10]; v.grounded = r.pos.y - ground(r.pos.x, r.pos.z) < .3; rides.place(v); seat(r.ch.root, v); } else r.ch.root.rotation.x = 0;
     const bd = !!(fl & 32); if (bd) { r.deck ||= new THREE.Mesh(boardModel(ACCENTS[r.accent] || '#e8435a'), S.mat); if (!r.deck.parent) scene.add(r.deck); r.ch.yaw = A[4] + dy * f; poseBoard(r.ch.root, r.deck, r.pos, r.ch.yaw, l(9), l(10)); } else { r.ch.root.rotation.z = 0; if (r.deck) { scene.remove(r.deck); r.ch.lean.rotation.y = 0; } }
     r.ch.update(dt, { board: bd, lean: bd ? l(10) : 0, ride: !!v && v.type !== 'balloon' || !!(fl & 16), speed: v ? 0 : l(5), grounded: !!(fl & 1), vy: l(6), mantle: !!(fl & 2), wind: !!(fl & 4), yaw: A[4] + dy * f }); if (r.ch.stepped) fx.puff(r.pos, 1, .6, .15);
-    const c = r.col; c.x = r.pos.x; c.y = r.pos.y + .95; c.z = r.pos.z; c.inv[3] = -c.x; c.inv[7] = -c.y; c.inv[11] = -c.z; if (r.o) { r.o.boarding = bd; if (!((fl | B[7]) & 40) && Math.hypot(B[1] - A[1], B[3] - A[3]) < 8) r.o.best = Math.max(r.o.best, r.pos.y - L.start.y); r.o.now = bd ? 0 : r.pos.y - L.start.y; }
+    const c = r.col; c.x = r.pos.x; c.y = r.pos.y + .95; c.z = r.pos.z; c.inv[3] = -c.x; c.inv[7] = -c.y; c.inv[11] = -c.z; if (r.o) { r.o.boarding = bd; if (!((fl | B[7]) & 40) && atTree(r.pos) && Math.hypot(B[1] - A[1], B[3] - A[3]) < 8) r.o.best = Math.max(r.o.best, r.pos.y - L.start.y); r.o.now = bd || !atTree(r.pos) ? 0 : r.pos.y - L.start.y; }
     tmp.copy(r.pos).setY(r.pos.y + 1.75); const d = tmp.distanceTo(cam.position); tmp.project(cam); const vis = G.st === 'host' && tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1 && d < 600; if (vis) { const label = r.o.name + (other ? ` · level ${r.o.lv || 1}` : r.o.boarding ? ' · snowboarding' : ''); if (r.tag.textContent !== label) r.tag.textContent = label; } r.tag.style.display = vis ? '' : 'none'; if (vis) r.tag.style.transform = `translate(-50%,-100%) translate(${(tmp.x * .5 + .5) * innerWidth}px,${(.5 - tmp.y * .5) * innerHeight}px) scale(.9)`; if (G.st === 'host') { r.bm ||= new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: ACCENTS[r.accent] || '#fff', fog: false, depthTest: false, transparent: true, opacity: .9 })); r.bm.renderOrder = 9; if (!r.bm.parent) scene.add(r.bm); r.bm.position.copy(r.pos).setY(r.pos.y + 1); r.bm.scale.setScalar(clamp(d / 70, .25, 6)); } else if (r.bm?.parent) scene.remove(r.bm); void prev;
   }
   if (net && G.st === 'play') { G.ns = (G.ns || 0) - dt; if (G.ns <= 0) { G.ns = .05; const m = me.on?.mover ? L.movers.indexOf(me.on.mover) : -1, q = G.act?.board ? V(rider.pitch + rider.flip, rider.roll, 0) : G.ride ? V(G.ride.i, G.ride.speed, 0) : m >= 0 ? me.pos.clone().applyMatrix4(tm.copy(L.movers[m].mat).invert()) : V(); net.state(new Float32Array([now, me.pos.x, me.pos.y, me.pos.z, me.yaw, me.mantle ? 0 : Math.hypot(me.vel.x, me.vel.z), me.vel.y, (me.grounded ? 1 : 0) | (me.mantle ? 2 : 0) | (me.inWind ? 4 : 0) | (G.ride ? 8 : 0) | (G.act && !G.act.board ? 16 : 0) | (G.act?.board ? 32 : 0), G.act?.board ? -1 : m, q.x, q.y, q.z])); }
@@ -507,7 +509,14 @@ function ballsUpdate(dt) {
 const camA = V(), camB = V();
 function menuCam(dt, t) {
   if (G.st === 'title') { const a = -1.02 + Math.sin(t * .05) * .12, p = innerWidth < innerHeight; camA.set(Math.cos(a) * (p ? 400 : 345), p ? 165 : 62, Math.sin(a) * (p ? 400 : 345)); camB.set(p ? 0 : -Math.sin(a) * 74, p ? 72 : 116, p ? 0 : Math.cos(a) * 74); cv.fov = p ? 56 : 50; }
-  else { const p = innerWidth < innerHeight, c = line[sel].home; camA.copy(c).addScaledVector(D, p ? 7.2 : 5.6).addScaledVector(Q, Math.sin(t * .3) * .14); camA.lerp(L.start.clone().addScaledVector(D, 1.6), p ? .15 : .35); camA.y = ground(camA.x, camA.z) + 1.35; camB.copy(c).lerp(L.start.clone().addScaledVector(D, -4.6), p ? 0 : .3).addScaledVector(Q, p ? 0 : -1.0); camB.y = c.y + (p ? -.75 : .78); cv.fov = p ? 50 : 45; }
+  if (G.st !== 'select' || innerWidth < innerHeight) cam.clearViewOffset();
+  if (G.st === 'title') { /* set above */ } else if (innerWidth >= innerHeight) {
+    // wide screens: the panel takes the right-hand side, so stand back far enough to fit everyone in what's left
+    const W = innerWidth, H = innerHeight, taken = W - $('panel').getBoundingClientRect().left, free = Math.max(.35, (W - taken) / W); cv.fov = 45;
+    const d = clamp(12.6 / (2 * Math.tan(cv.fov * Math.PI / 360) * (W / H) * free), 7, 19), c = L.start.clone().addScaledVector(D, -4.4);
+    camA.copy(c).addScaledVector(D, d).addScaledVector(Q, Math.sin(t * .3) * .14); camA.y = ground(camA.x, camA.z) + 1 + d * .13; camB.copy(c); camB.y = ground(c.x, c.z) + .75;
+    cam.setViewOffset(W, H, taken / 2, 0, W, H);
+  } else { const p = true, c = line[sel].home; camA.copy(c).addScaledVector(D, p ? 7.2 : 5.6).addScaledVector(Q, Math.sin(t * .3) * .14); camA.lerp(L.start.clone().addScaledVector(D, 1.6), p ? .15 : .35); camA.y = ground(camA.x, camA.z) + 1.35; camB.copy(c).lerp(L.start.clone().addScaledVector(D, -4.6), p ? 0 : .3).addScaledVector(Q, p ? 0 : -1.0); camB.y = c.y + (p ? -.75 : .78); cv.fov = p ? 50 : 45; }
   if (!G.snap) { cam.position.copy(camA); cv.tgt.copy(camB); G.snap = 1; } const k = damp(G.st === 'title' ? 1.6 : 2.4, dt); cam.position.lerp(camA, k); cv.tgt.lerp(camB, k); const g = ground(cam.position.x, cam.position.z) + 1; if (cam.position.y < g) cam.position.y = g; cam.lookAt(cv.tgt);
   line.forEach((c, i) => { const on = i === sel && G.st === 'select'; c.off += ((on ? .85 : 0) - c.off) * damp(9, dt); c.root.position.copy(c.home).addScaledVector(D, c.off); c.root.position.y = ground(c.root.position.x, c.root.position.z) + (on && c.off < .75 ? Math.sin(c.off / .85 * Math.PI) * .35 : 0); if (!on && Math.random() < dt * .05) c.play(1 + Math.floor(Math.random() * 3)); c.update(dt, { speed: 0, grounded: true, vy: 0, yaw: c.yaw }); });
   hero.root.visible = false; blob.visible = false; post.fin.uniforms.uSpeed.value = 0; audio.wind(3, 0);
@@ -529,6 +538,17 @@ function adapt() {
   else if (ms < 17.4) { if (++good >= 10 && res < ceil - .001) { good = 0; rose = true; res = Math.min(ceil, res * 1.08); resize(); } }
   else { good = 0; if (ms > 30 && res <= .5 && cfg.q > 0 && !adapt.low) { adapt.low = 1; post.quality(cfg.q - 1); } }
 }
+const SKY_AT = { day: -.5, sunset: .2, night: .9 };
+function skyTarget() {
+  if (cfg.sky in SKY_AT) return SKY_AT[cfg.sky];
+  if (cfg.sky === 'cycle') { // by the shared clock, so friends see the same sky
+    const f = (wt() / (cfg.dayLen * 60)) % 1, ease = x => x * x * (3 - 2 * x);
+    return f < .35 ? -.5 : f < .5 ? -.5 + 1.4 * ease((f - .35) / .15) : f < .85 ? .9 : .9 - 1.4 * ease((f - .85) / .15);
+  }
+  if (G.st !== 'play' && G.st !== 'host') return 0;
+  const near = clamp((170 - Math.hypot(cam.position.x, cam.position.z)) / 70, 0, 1); // out on the hills it stays golden
+  return clamp((cam.position.y - L.start.y) / (L.topY - L.start.y), 0, 1) * near;
+}
 function step(dt) {
   G.now = (G.now || 0) + dt; const t = wt(); U.uTime.value = G.now; world.tick(t); G.menu = menus.update(dt);
   // in a friends game the music comes from the big screen alone
@@ -541,8 +561,8 @@ function step(dt) {
   if (Math.random() < dt * 8) { const f = L.fires[Math.floor(Math.random() * L.fires.length)]; if (f.distanceTo(cam.position) < 40) fx.add(f.x, f.y, f.z, (Math.random() - .5) * .6, 1.6, (Math.random() - .5) * .6, 1.2, .07, '#ff9a3a', { add: 1, k: 2.5, a: 1 }); }
   for (const z of L.zones) if (Math.abs(z.y - cam.position.y) < 40 && Math.random() < dt * 40) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * z.r; fx.add(z.x + Math.cos(a) * r, z.y, z.z + Math.sin(a) * r, 0, 9, 0, z.h / 8, .15, '#ffffff', { a: .6, drag: .15 }); }
   fx.update(dt);
-  // light follows altitude
-  const h = G.st === 'play' || G.st === 'host' ? clamp((cam.position.y - L.start.y) / (L.topY - L.start.y), 0, 1) : 0; G.day = (G.day ?? 0) + (h - (G.day ?? 0)) * damp(1.5, dt); setProgress(params.has('day') ? +params.get('day') : G.day); sun.color.copy(light.color); sun.intensity = light.i; hemi.color.copy(light.hs); hemi.groundColor.copy(light.hg); hemi.intensity = light.hi;
+  // time of day: by default the light follows you up the tree; settings can fix it or let it turn
+  const h = skyTarget(); G.day = (G.day ?? 0) + (h - (G.day ?? 0)) * damp(1.5, dt); setProgress(params.has('day') ? +params.get('day') : G.day); sun.color.copy(light.color); sun.intensity = light.i; hemi.color.copy(light.hs); hemi.groundColor.copy(light.hg); hemi.intensity = light.hi;
   const day = params.has('day') ? +params.get('day') : G.day; if (Math.abs(day - envT) > .06) { envT = day; const n = pm.fromScene(envScene, 0, .1, 10); scene.environment = n.texture; envRT?.dispose(); envRT = n; }
   const f = G.st === 'title' ? V(0, 30, 0) : G.st === 'play' ? me.pos : G.st === 'host' ? cv.tgt : L.start, wide = G.st === 'title' ? 170 : G.st === 'host' ? 90 : 46, sc = sun.shadow.camera; if (sc.right !== wide) { sc.left = sc.bottom = -wide; sc.right = sc.top = wide; sc.far = wide * 5; sc.updateProjectionMatrix(); }
   const tx = wide * 2 / sun.shadow.mapSize.x * 8; sSnap.set(Math.round(f.x / tx) * tx, Math.round(f.y / tx) * tx, Math.round(f.z / tx) * tx); sun.target.position.copy(sSnap); sun.position.copy(sSnap).addScaledVector(light.dir, wide * 2.4);
@@ -561,6 +581,8 @@ on('h-join', () => toSelect(true)); on('h-back', () => { G.st = 'title'; show('t
 on('prev', () => pick(sel - 1)); on('next', () => pick(sel + 1)); on('s-back', () => { G.st = 'title'; show('title'); }); $('panel').addEventListener('submit', e => { e.preventDefault(); start(); }); on('m-cozy', () => setMode('cozy')); for (const n of [1, 2, 3]) on('m-l' + n, () => { setLevel(n); cfg.level = n; save(); audio.play('ui'); }); on('e-next', () => { setLevel(G.level + 1); cfg.level = G.level; save(); reset(); toast(`Level ${G.level}: ${LEVELS[G.level - 1].name}`, LEVELS[G.level - 1].blurb, 5200); if (!TOUCH) lock(); }); on('m-classic', () => setMode('classic'));
 on('p-go', () => { setPause(false); if (!TOUCH) lock(); }); on('p-reset', () => { setPause(false); reset(); if (!TOUCH) lock(); }); on('p-quit', () => { setPause(false); quit(); }); on('back', toLantern); on('b-race', race); on('p-race', race); on('e-race', race); on('e-stay', () => { $('end').classList.remove('on'); if (!TOUCH) lock(); }); on('e-again', () => { reset(); if (!TOUCH) lock(); }); on('e-quit', quit);
 on('e-emote', () => emote(2)); $('name').value = cfg.name; for (const [id, k] of [['r-music', 'music'], ['r-vol', 'vol'], ['r-sens', 'sens']]) { $(id).value = cfg[k]; $(id).addEventListener('input', () => { cfg[k] = +$(id).value; save(); audio.set(cfg.vol, cfg.music); }); }
+{ const paint = () => { for (const [k, key] of [['sky', 'sky'], ['len', 'dayLen']]) document.querySelectorAll(`[data-${k}]`).forEach(x => x.setAttribute('aria-pressed', String(x.dataset[k]) === String(cfg[key]))); $('lenrow').hidden = cfg.sky !== 'cycle'; };
+  document.querySelectorAll('[data-sky]').forEach(b => b.onclick = () => { cfg.sky = b.dataset.sky; save(); paint(); }); document.querySelectorAll('[data-len]').forEach(b => b.onclick = () => { cfg.dayLen = +b.dataset.len; save(); paint(); }); paint(); }
 document.querySelectorAll('[data-q]').forEach(b => { const paint = () => document.querySelectorAll('[data-q]').forEach(x => x.setAttribute('aria-pressed', +x.dataset.q === cfg.q)); paint(); b.onclick = () => { cfg.q = +b.dataset.q; save(); paint(); post.quality(cfg.q); adapt.low = 0; res = 1; ceil = 1; good = 0; rose = false; resize(); $('qnote').hidden = cfg.q === q0; }; });
 if (TOUCH) document.body.classList.add('touch'); for (const k of ['cozy', 'classic']) { const b = store.get('best.' + k, 0); if (b) { $('record').textContent += `${$('record').textContent ? ', ' : 'Best climb: '}${fmt(b)} ${k}`; } }
 { // snow settles on the logo: find the top edge of every letter and pile it up
@@ -577,7 +599,7 @@ function restore(d) {
   addEventListener('pointerdown', () => audio.start(), { once: true }); addEventListener('keydown', () => audio.start(), { once: true });
 }
 window.claude?.hot?.snapshot?.(snap);
-window.__game = { rider, startBoard, liftUp, action, stand, audio, setLevel, get level() { return G.level; }, menus, balance, mountBall, fishing, park, startAct, endAct, avaLib: { line: piste, LENGTH }, dropPresent, startAva, leaveAva, gatePos, D, get ava() { return ava; }, presents, rides, S, interact, snap, restore, G, me, get L() { return L; }, cv, world, cam, step, remotes, inp, reset, start, toSelect, cfg, renderer, post, get net() { return net; }, get hero() { return hero; }, render: () => post.render(.016) };
+window.__ground = ground; window.__game = { line, rider, startBoard, liftUp, action, stand, audio, setLevel, get level() { return G.level; }, menus, balance, mountBall, fishing, park, startAct, endAct, avaLib: { line: piste, LENGTH }, dropPresent, startAva, leaveAva, gatePos, D, get ava() { return ava; }, presents, rides, S, interact, snap, restore, G, me, get L() { return L; }, cv, world, cam, step, remotes, inp, reset, start, toSelect, cfg, renderer, post, get net() { return net; }, get hero() { return hero; }, render: () => post.render(.016) };
 setTimeout(() => { step(.016); try { renderer.compile(scene, cam); } catch { /* compiled on first draw */ } post.render(.016); $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 900); if (!params.has('manual')) requestAnimationFrame(t => { last = t; frame(t); }); document.body.dataset.ready = 1; if (window.claude?.hot?.ready) window.claude.hot.ready(restore); else restore(window.claude?.hot?.data);
   if (params.has('join') && G.st === 'title') toSelect(true); // the QR code leads straight to joining
 }, 60);

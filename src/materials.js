@@ -12,6 +12,7 @@ export const U = {
 }
 // palettes: golden hour at the foot, blue hour halfway, aurora night at the star
 const PALS = [
+  { t: -.5, zen: '#2a6fd0', mid: '#72aef0', hor: '#cfe4ff', glow: '#ffe6bd', shade: '#7b98d6', sun: '#fff0d8', si: 3.3, hs: '#b6d0ff', hg: '#d3d8ee', hi: 1.05, n: 0, au: 0, fog: .00042 },
   { t: 0, zen: '#3a63b8', mid: '#9d94d6', hor: '#ffbf95', glow: '#ff9a55', shade: '#6f7fc9', sun: '#ffb37a', si: 5.4, hs: '#a7b8ff', hg: '#d6b3c4', hi: .95, n: 0, au: 0, fog: .00062 },
   { t: .34, zen: '#2c4a9c', mid: '#9a78c2', hor: '#ff9d92', glow: '#ff6f5e', shade: '#5a62b4', sun: '#ff9076', si: 4.2, hs: '#9aa4f5', hg: '#c598b8', hi: .95, n: .22, au: 0, fog: .00056 },
   { t: .62, zen: '#131f5c', mid: '#4d4a9e', hor: '#c878a8', glow: '#b3486c', shade: '#38428f', sun: '#ff86a0', si: 1.1, hs: '#7f8cf0', hg: '#7a6cb0', hi: 1.3, n: .65, au: .45, fog: .0005 },
@@ -21,7 +22,7 @@ const PALS = [
 PALS.forEach(p => ['zen', 'mid', 'hor', 'glow', 'shade', 'sun', 'hs', 'hg'].forEach(k => p[k] = new THREE.Color(p[k])));
 export const light = { dir: new THREE.Vector3(), color: new THREE.Color(), i: 1, hs: new THREE.Color(), hg: new THREE.Color(), hi: 1 };
 export function setProgress(t) {
-  t = Math.min(1, Math.max(0, t)); let i = 0; while (i < PALS.length - 2 && t > PALS[i + 1].t) i++;
+  t = Math.min(1, Math.max(-.5, t)); let i = 0; while (i < PALS.length - 2 && t > PALS[i + 1].t) i++;
   const a = PALS[i], b = PALS[i + 1]; let f = Math.min(1, (t - a.t) / (b.t - a.t)); f = f * f * (3 - 2 * f); const n = k => a[k] + (b[k] - a[k]) * f;
   for (const [u, k] of [['uZen', 'zen'], ['uMid', 'mid'], ['uHor', 'hor'], ['uGlow', 'glow'], ['uShade', 'shade']]) U[u].value.lerpColors(a[k], b[k], f);
   light.color.lerpColors(a.sun, b.sun, f); light.i = n('si'); light.hs.lerpColors(a.hs, b.hs, f); light.hg.lerpColors(a.hg, b.hg, f); light.hi = n('hi');
