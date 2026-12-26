@@ -25,6 +25,13 @@ const banner = () => h.evaluate(() => document.getElementById('hfall').hidden ? 
 ok(await until(async () => /P0/.test(await banner()), 15000), 'the big screen announces a fall and how far: ' + await banner());
 ok(/▼ (2|3)\d m/.test(await banner()) && await h.evaluate(() => window.__heard.includes('fall')), 'with a falling noise');
 await h.evaluate(() => { window.__game.step(.033); window.__game.render(); }); await h.screenshot({ path: process.argv[3] || '/tmp/fall.png', timeout: 90000 });
+// a climber goes snowboarding: the big screen shows them on a board, and it doesn't count as climbing
+const before = await h.evaluate(() => [...window.__game.remotes.values()].map(r => r.o.best));
+await cl[0].evaluate(() => { const g = window.__game; g.startBoard(); window.__ride = setInterval(() => g.step(.05), 50); });
+ok(await until(() => h.evaluate(() => { window.__game.step(.05); return [...window.__game.remotes.values()].some(r => r.deck?.parent) && [...document.querySelectorAll('.tag')].some(t => /snowboarding/.test(t.textContent)); }), 20000), 'the big screen shows a snowboarder on their board');
+ok(JSON.stringify(await h.evaluate(() => [...window.__game.remotes.values()].map(r => r.o.best))) === JSON.stringify(before), 'riding up the mountain does not count as height climbed');
+await cl[0].evaluate(() => { clearInterval(window.__ride); window.__game.endAct(); window.__game.step(.1); });
+ok(await until(() => h.evaluate(() => { window.__game.step(.05); return ![...window.__game.remotes.values()].some(r => r.deck?.parent); }), 20000), 'and the board goes when they take it off');
 const p1 = await h.evaluate(() => window.__game.cam.position.toArray()); await new Promise(r => setTimeout(r, 4000)); const p2 = await h.evaluate(() => window.__game.cam.position.toArray());
 ok(Math.hypot(p1[0] - p2[0], p1[2] - p2[2]) > .5, 'camera orbits ' + p1.map(Math.round) + ' -> ' + p2.map(Math.round));
 const music = p => p.evaluate(() => { const a = window.__game.audio; return +a.m.gain.value.toFixed(3); });
