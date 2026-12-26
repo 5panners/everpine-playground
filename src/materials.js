@@ -79,8 +79,11 @@ const FS_MAIN = /* glsl */`
   float up=N.y;
   if(pat==19){ // terrain: wind-packed snow, blue hollows, rock where it is steep
     float q=fb(vW*.02),d=fb(vW*.13+5.);bp=(d*1.2+n3(vW*.7)*.25)*mix(1.,.0,smoothstep(300.,900.,camD));bs=.35;
-    float st=smoothstep(.80,.60,GN.y+(q-.45)*.4+(d-.45)*.2);vec3 rock=mix(vec3(.13,.13,.2),vec3(.33,.27,.33),fb(vW*vec3(.03,.12,.03)));
-    c=mix(mix(vec3(.80,.86,.97),vec3(.96,.97,1.),d*1.4),rock,st*smoothstep(110.,260.,length(vW.xz)));rg=mix(.9,.85,st);sn=1.-st;N=bumpN(N,bp,bs);
+    float st=smoothstep(.80,.60,GN.y+(q-.45)*.4+(d-.45)*.2);
+    // wind ripples underfoot; snow-filled gullies and rock bands on the peaks
+    float nearW=1.-smoothstep(22.,55.,camD);if(nearW>0.)bp+=(sin(vW.x*3.1+vW.z*1.7+fb(vW*.25)*14.)*.5+.5)*.13*nearW;
+    float far=smoothstep(220.,420.,length(vW.xz));if(far>0.&&st>0.){float gu=fb(vec3(atan(vW.z,vW.x)*48.,vW.y*.014,3.));st*=mix(1.,smoothstep(.64,.46,gu),far*.85);}vec3 rock=mix(vec3(.11,.11,.18),vec3(.36,.28,.33),fb(vW*vec3(.03,.12,.03)));rock*=.85+.3*smoothstep(.35,.65,n3(vec3(vW.x*.02,vW.y*.19,vW.z*.02)));
+    c=mix(mix(vec3(.76,.83,.97),vec3(.97,.975,1.),smoothstep(.2,.75,d)),rock,st*smoothstep(110.,260.,length(vW.xz)));rg=mix(.9,.85,st);sn=1.-st;N=bumpN(N,bp,bs);
   } else {
     if(bs>0.) N=bumpN(N,bp,bs*(.25+.75*nr));
     float s=smoothstep(.42,.72,up+(fb(vW*1.1)-.45)*.75)*sn;
@@ -88,6 +91,8 @@ const FS_MAIN = /* glsl */`
     c=mix(c,sc,s);rg=mix(rg,.92,s);mt*=1.-s;em*=1.-s*.7;if(s>.02)N=normalize(mix(N,bumpN(GN,fb(vW*2.2),.12),s));sn=max(s,pat==16?.8:0.);
   }
   float fr=pow(1.-max(dot(N,V),0.),3.);
+  // low sun catching the edges of things
+  totalEmissiveRadiance+=(c*.8+.12)*uGlow*pow(max(dot(-V,uSun),0.),3.)*fr*(1.-uNight)*(pat==19?.25:1.1);
   // snow glitter
   if(camD<45.&&sn>.1){vec3 g=vec3(vW.x*22.,0.,vW.z*22.);vec3 id=floor(g);g.y=.5;vec3 h3=fract(id.xzx*vec3(.1031,.1030,.0973));h3+=dot(h3,h3.yzx+33.33);h3=fract((h3.xxy+h3.yzz)*h3.zyx);float r=h3.x;vec3 rd=normalize(h3.zxy-.5+vec3(0.,.25,0.));float gl=pow(max(dot(normalize(V+light0),rd),0.),60.)*step(.6,r)*smoothstep(.45,.15,length(fract(g.xz)-.5));em+=0.;totalEmissiveRadiance+=vec3(1.,.95,.9)*gl*sn*5.*(1.-camD/45.);}
   totalEmissiveRadiance+=c*uMid*fr*sn*.35;                                   // light bleeding through snow edges

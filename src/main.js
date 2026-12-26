@@ -16,7 +16,7 @@ import { Menus } from './ui.js';
 import { Avalanche, LENGTH, line as piste, gate } from './avalanche.js';
 import { Character, CAST, ACCENTS } from './characters.js';
 import { Kit, PAT } from './kit.js';
-import { Particles } from './fx.js';
+import { Particles, Trails } from './fx.js';
 import { Post } from './post.js';
 import { Audio } from './audio.js';
 import { Net, available, normalise, MAX } from './net.js';
@@ -42,6 +42,7 @@ const pool = Array.from({ length: cfg.q ? 4 : 2 }, () => { const l = new THREE.P
 // ---------- world ----------
 let L = buildLevel(); const S = buildScenery(scene, L, cfg.q); let movers = [...L.movers, ...S.movers]; for (const c of L.cols) c.level = true;
 const world = new World([...L.cols, ...S.cols, ...treeColliders(L.HT)], movers, ground, L.zones); world.iceGround = onIce;
+const trails = new Trails(); scene.add(trails.o);
 const fx = new Particles(), flakes = snowfall(cfg.q === 2 ? 4500 : cfg.q ? 2600 : 1200); scene.add(fx.o, flakes);
 const presents = new Presents(scene, S.mat, S.homes), rides = new Rides(scene, S.mat, world, S.parking, L.HT);
 const nc = o => ({ ...o, nc: 1 }), bk = new Kit(); { const g = nc({ c: '#ffc23f', m: 1, r: .18, s: 0, e: .1 }); bk.sph(.3, g, [0, 0, 0]); bk.tor(.31, .035, g); bk.tor(.09, .03, g, [0, .36, 0], [Math.PI / 2, 0, 0]); bk.box([.06, .2, .1], nc({ c: '#4a2a10', s: 0 }), [0, -.22, .2], [.7, 0, 0]); for (const s of [-1, 1]) bk.sph(.12, nc({ c: '#d61f3a', r: .4, s: 0 }), [s * .13, .34, 0], [0, 0, s * .4], [1.2, .65, .4]); }
@@ -208,6 +209,7 @@ function rideUpdate(dt) {
   const sp = Math.abs(v.speed); audio.engine(v.type === 'balloon' ? (v.burn ? .15 : null) : v.type === 'plane' ? .35 + sp / 40 : Math.min(1, sp / 25));
   if (flying) { if (v.type === 'plane' && !v.grounded && Math.random() < dt * 30) fx.add(v.pos.x - Math.sin(v.yaw) * 2.4, v.pos.y + .9, v.pos.z - Math.cos(v.yaw) * 2.4, 0, -.2, 0, 1.6, .2, ['#ff6a6a', '#ffd36a', '#8fe0a8'][Math.floor(G.now * 8) % 3], { add: 1, k: 1.8, a: .8 }); }
   if (!flying && v.grounded && sp > 4) for (const s of [-.45, .45]) if (Math.random() < dt * sp * 2) fx.add(v.pos.x - Math.sin(v.yaw) * 1.1 + Math.cos(v.yaw) * s, v.pos.y + .2, v.pos.z - Math.cos(v.yaw) * 1.1 - Math.sin(v.yaw) * s, -v.vx * .1, 1.2 + Math.random(), -v.vz * .1, .6, .35 + sp * .012, '#eef2ff', { grow: .9, a: .55, g: 4 });
+  if (!flying && v.grounded && sp > 1) for (const s of [-.6, .6]) { const cx = v.pos.x - Math.sin(v.yaw) * .7 + Math.cos(v.yaw) * s, cz = v.pos.z - Math.cos(v.yaw) * .7 - Math.sin(v.yaw) * s, ex = Math.cos(v.yaw) * .13, ez = -Math.sin(v.yaw) * .13; trails.mark('sled' + s, cx + ex, ground(cx + ex, cz + ez) + .07, cz + ez, cx - ex, ground(cx - ex, cz - ez) + .07, cz - ez); }
   if (G.now - G.lookT > 1 && sp > 2) { const d = v.yaw - cv.yaw; cv.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * damp(2.6, dt); cv.pitch += (.24 - cv.pitch) * damp(1.5, dt); }
 }
 function dropPresent() {
@@ -283,7 +285,7 @@ function boardUpdate(dt) {
   const still = G.paused || G.race > performance.now(), raw = G.raw || { x: 0, y: 0 }, hold = keys.has('j') || touch.held || G.padA;
   const ev = still ? [] : rider.update(dt, { turn: raw.x, gas: -raw.y, jump: inp.jump, hold }); inp.jump = false; const p = rider.pos, sp = rider.speed;
   for (const e of ev) {
-    if (e === 'jump') audio.play('jump'); else if (e === 'land') { audio.play('land', 1); fx.puff(p, 20, 4, .45, '#ffffff', 1.6); cv.shake = .18; } else if (e === 'bump') audio.play('hard'); else if (e === 'grind') audio.play('grind');
+    if (e === 'jump') audio.play('jump'); else if (e === 'land') { audio.play('land', 1); fx.puff(p, 12, 3.4, .24, '#ffffff', 1.4); cv.shake = .18; } else if (e === 'bump') audio.play('hard'); else if (e === 'grind') audio.play('grind');
     else if (e === 'wipe') { audio.play('poof'); audio.play('hit'); fx.puff(p, 46, 6, .7, '#ffffff', 3); cv.shake = .45; trick('Wipeout! Snow everywhere.'); }
     else if (e.trick) { trick(`${e.trick}  +${e.pts}`); audio.play('trick'); if (e.pts > 500) fx.spark(bv.copy(p).setY(p.y + 1.2), 30, '#ffd36a', 4); }
   }
@@ -292,6 +294,8 @@ function boardUpdate(dt) {
   // powder off the edge, more of it the harder you carve
   if (rider.grounded && rider.down <= 0 && sp > 3) { const side = Math.sign(rider.roll) || 1, n = dt * sp * (1 + Math.abs(rider.roll) * 9); for (let i = Math.floor(n + Math.random()); i > 0; i--) fx.add(p.x - rider.vx / sp * .7, p.y + .1, p.z - rider.vz / sp * .7, -rider.vx * .08 + Math.cos(me.yaw) * side * 2 * Math.random(), .6 + Math.random() * 1.8, -rider.vz * .08 - Math.sin(me.yaw) * side * 2 * Math.random(), .5 + Math.random() * .5, .2 + Math.abs(rider.roll) * .5, '#eef3ff', { grow: 1, a: .6, g: 3 }); }
   if (rider.rail && Math.random() < dt * 60) fx.add(p.x, p.y, p.z, (Math.random() - .5) * 3, 1 + Math.random() * 2, (Math.random() - .5) * 3, .35, .07, '#ffd36a', { add: 1, k: 3, g: 9 });
+  // the edge's line in the snow, wider when carving
+  if (rider.grounded && !rider.rail && sp > 1) { const w = .12 + Math.abs(rider.roll) * .5 + (rider.down > 0 ? .4 : 0), sx = rider.vz / sp * w, sz = -rider.vx / sp * w; trails.mark('board', p.x + sx, snowAt(p.x + sx, p.z + sz) + .07, p.z + sz, p.x - sx, snowAt(p.x - sx, p.z - sz) + .07, p.z - sz); }
   rider.best = Math.max(rider.best, rider.score); const sc = Math.round(rider.score); if (sc !== G.bs) { G.bs = sc; $('bd-score').textContent = sc; }
   if (G.now > trickT && $('bd-trick').textContent) $('bd-trick').textContent = ''; if (G.now > G.helpT) $('bd-help').style.opacity = 0;
   if (G.now - G.lookT > 1 && sp > 2) { const d = Math.atan2(rider.vx, rider.vz) - cv.yaw; cv.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * damp(2.8, dt); cv.pitch += (.33 - cv.pitch) * damp(1.6, dt); }

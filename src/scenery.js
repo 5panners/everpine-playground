@@ -64,11 +64,25 @@ export function buildScenery(scene, level, q) {
   // snowboard stand, a few steps from the start
   { const p = at(-8.5, 4.5); out.boardStand = [p[0], p[2], level.startYaw + PI]; scene.add(boardPark(mat, out.boardStand)); }
   // forest
-  const mk = (h, seg, tiers) => { const p = new Kit(); p.cyl(.16, 1, nc({ c: C.dark, c2: '#3a2417', p: PAT.wood, seg: 6 }), [0, .4, 0]); for (let i = 0; i < tiers; i++) { const t = i / tiers; p.mesh(new THREE.ConeGeometry(1.35 * (1 - t * .78), 5.2 / tiers + .75, seg, 1), nc({ c: '#25785a', c2: '#0e3f33', p: PAT.needle, r: .95, s: .9 }), [0, 1.2 + t * 4.7, 0], [0, i * .7, 0]); } return p.geometry(); };
+  // ragged, drooping branch tips instead of smooth cones
+  const bough = (r, h, seg) => { const g = new THREE.ConeGeometry(r, h, seg, 1), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); if (P.getY(i) > -h / 2 + .01 || Math.hypot(x, z) < .01) continue; const tip = Math.round(Math.atan2(x, z) / (PI * 2 / seg) + seg) % 2; P.setXYZ(i, x * (tip ? .62 : 1.2), P.getY(i) + (tip ? .22 : -.16), z * (tip ? .62 : 1.2)); } g.computeVertexNormals(); return g; };
+  const mk = (h, seg, tiers) => { const p = new Kit(); p.cyl(.16, 1, nc({ c: C.dark, c2: '#3a2417', p: PAT.wood, seg: 6 }), [0, .4, 0]); for (let i = 0; i < tiers; i++) { const t = i / tiers; p.mesh(bough(1.35 * (1 - t * .78), 5.2 / tiers + .75, seg), nc({ c: '#25785a', c2: '#0e3f33', p: PAT.needle, r: .95, s: .9 }), [0, 1.2 + t * 4.7, 0], [0, i * .7, 0]); } return p.geometry(); };
   const near = [], far = []; const clearRide = (x, z) => out.parking.every(p => Math.hypot(p[0] - x, p[1] - z) > (p[3] ? 14 : 7)); const N = q === 0 ? 1500 : q === 1 ? 2600 : 3800;
   for (let i = 0, t = 0; i < N && t < N * 8; t++) { const a = R() * PI * 2, r = 88 + Math.pow(R(), 1.5) * 760, x = Math.cos(a) * r, z = Math.sin(a) * r; if (inRun(x, z) || !okSpot(x, z, r < 145 ? 8 : 7) || !doorClear(x, z, 4.5) || !clearRide(x, z) || (out.playground && Math.hypot(x - out.playground[0], z - out.playground[1]) < 25)) continue; if (r < 160 && (R() > .28 || Math.abs(Math.atan2(Math.sin(a - sA), Math.cos(a - sA))) < .25)) continue; if (noise(x * .018 + 40, z * .018) < .36 && r > 160) continue; const y = ground(x, z), sl = Math.abs(ground(x + 2, z) - y) + Math.abs(ground(x, z + 2) - y); if (sl > 3 || y > 260) continue; const s = 1 + R() * 1.7 + (r > 200 ? .5 : 0); (r < 195 ? near : far).push(new THREE.Matrix4().compose(new THREE.Vector3(x, y - .3, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, R() * 6, 0)), new THREE.Vector3(s, s * (1.1 + R() * .5), s))); if (r > 140 && r < 480) out.snowTrees.push({ x, y, z, s }); if (r < 280) k.cols.push({ t: 'cone', a: 1.05 * s, b: .1, c: 3 * s, m: rigid([x, y + 3.4 * s, z]), step: -2, bounce: 0, ice: false }); i++; }
-  for (const [l, g, sh] of [[near, mk(1, 12, 5), true], [far, mk(1, 6, 3), false]]) { const im = new THREE.InstancedMesh(g, mat, l.length); l.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = sh; im.receiveShadow = sh; im.computeBoundingSphere(); scene.add(im); }
+  for (const [l, g, sh] of [[near, mk(1, 14, 5), true], [far, mk(1, 8, 3), false]]) { const im = new THREE.InstancedMesh(g, mat, l.length); l.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = sh; im.receiveShadow = sh; im.computeBoundingSphere(); scene.add(im); }
   add(k); out.cols.push(...k.cols.map(c => ({ ...c, step: -2 })));
+
+  // warm light spilling onto the snow from lamps and doorways
+  { const pos = [], al = [], idx = [], N = 18;
+    for (const [x, z, R, a] of [...lampsV.map(l => [l.x, l.z, 4.2, 1]), ...out.homes.map(h => [h.foot.x, h.foot.z, 3.6, .8])]) {
+      const base = pos.length / 3; pos.push(x, ground(x, z) + .07, z); al.push(a);
+      for (const [f, v] of [[.45, .55], [1, 0]]) for (let i = 0; i < N; i++) { const t = i / N * PI * 2, px = x + Math.cos(t) * R * f, pz = z + Math.sin(t) * R * f; pos.push(px, ground(px, pz) + .07, pz); al.push(a * v); }
+      for (let i = 0; i < N; i++) { const j = (i + 1) % N, m = base + 1 + i, m2 = base + 1 + j, o = m + N, o2 = m2 + N; idx.push(base, m2, m, m, m2, o, o, m2, o2); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('a', new THREE.Float32BufferAttribute(al, 1)); g.setIndex(idx);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, uniforms: { uNight: U.uNight },
+      vertexShader: 'attribute float a;varying float vA;void main(){vA=a;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float uNight;varying float vA;void main(){gl_FragColor=vec4(vec3(1.,.55,.2)*vA*vA*(.3+.75*uNight),1.);}' }));
+    scene.add(m); }
 
   // ---- the Everpine
   {

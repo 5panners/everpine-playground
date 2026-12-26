@@ -18,3 +18,21 @@ export class Particles {
     for (const k of ['position', 'c', 's']) this.g.attributes[k].needsUpdate = true;
   }
 }
+
+// tracks left in the snow by boards and sleds: a ring of thin quads that fill back in
+export class Trails {
+  constructor(n = 700) {
+    this.n = n; this.i = 0; const g = this.g = new THREE.BufferGeometry(); this.p = new Float32Array(n * 12); this.born = new Float32Array(n * 4).fill(-999); const idx = [];
+    for (let i = 0; i < n; i++) { const a = i * 4; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+    g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('born', new THREE.BufferAttribute(this.born, 1)); g.setIndex(idx);
+    this.o = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6, uniforms: { uTime: U.uTime, uNight: U.uNight },
+      vertexShader: `attribute float born;uniform float uTime;varying float vA;void main(){vA=clamp(1.-(uTime-born)/14.,0.,1.);gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
+      fragmentShader: `uniform float uNight;varying float vA;void main(){gl_FragColor=vec4(mix(vec3(.2,.27,.62),vec3(.03,.05,.16),uNight),.3*vA);}` })); this.o.frustumCulled = false; this.o.renderOrder = 2; this.last = new Map();
+  }
+  // key: one per track; a, b: the two edges where it is now
+  mark(key, ax, ay, az, bx, by, bz) {
+    const q = this.last.get(key), t = U.uTime.value; this.last.set(key, [ax, ay, az, bx, by, bz, t]);
+    if (!q || t - q[6] > .2) return; const d = Math.hypot(ax - q[0], az - q[2]); if (d > 4) return; if (d < .25) { this.last.set(key, q); q[6] = t; return; }
+    this.p.set([q[0], q[1], q[2], q[3], q[4], q[5], ax, ay, az, bx, by, bz], this.i * 12); this.born.fill(t, this.i * 4, this.i * 4 + 4); this.i = (this.i + 1) % this.n; this.g.attributes.position.needsUpdate = this.g.attributes.born.needsUpdate = true;
+  }
+}
