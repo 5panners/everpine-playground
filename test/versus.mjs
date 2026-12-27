@@ -114,7 +114,12 @@ const prompts = () => [0, 1].map(i => [document.querySelector(`#vs${i} .vs-item 
 let pr = await ev(prompts); ok('two controllers: both halves name controller buttons', pr.every(x => x[0] === 'Press X' && /RT accelerates/.test(x[1])), pr.map(x => x[0]).join(' / '));
 await ev(() => window.pads.shift()); await steps(3); pr = await ev(prompts);
 ok('one controller: player two sees its buttons, player one the keys', pr[0][0] === 'Press E' && pr[1][0] === 'Press X', pr.map(x => x[0]).join(' / '));
-await ev(() => __game.vsMenu()); await steps(3); ok('the menu leads with the controller', await ev(() => /^Left stick/.test(document.getElementById('vs-note').textContent)));
+await ev(() => __game.vsMenu()); await steps(3); ok('one controller: the menu asks for the second', await ev(() => /second controller/.test(document.getElementById('vs-note').textContent)));
+await ev(() => { window.pads.push(JSON.parse(JSON.stringify(window.pads[0]))); window.dispatchEvent(new Event('gamepadconnected')); }); await steps(20);
+ok('two controllers: the menu says both are ready', await ev(() => /^2 controllers ready/.test(document.getElementById('vs-note').textContent)));
+const press = async (pad, b) => { await page.evaluate(([p, b]) => window.pads[p].buttons[b].pressed = true, [pad, b]); await steps(3); await page.evaluate(([p, b]) => window.pads[p].buttons[b].pressed = false, [pad, b]); await steps(3); };
+for (const i of [0, 1]) { const was = await names(); await press(i, 5); const now = await names(); ok(`controller ${i + 1} picks player ${i + 1}'s character`, now[i] !== was[i] && now[1 - i] === was[1 - i], now.join(' / ')); }
+const focus = () => document.activeElement?.id; const f0 = await ev(focus); await press(1, 13); ok('the second controller moves round the menu', (await ev(focus)) !== f0, `${f0} -> ${await ev(focus)}`);
 await ev(() => __game.vsStart('climb')); await steps(110);
 await ev(() => navigator.getGamepads = () => []);
 await ev(() => __game.render());

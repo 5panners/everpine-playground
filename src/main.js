@@ -14,7 +14,7 @@ import { Playground } from './playground.js';
 import { signpost } from './signs.js';
 import { Balance } from './snowball.js';
 import { Boarder, boardModel, snowAt, FOOT } from './board.js';
-import { Menus } from './ui.js';
+import { Menus, pads, anyPad } from './ui.js';
 import { Versus, GAMES } from './versus.js';
 import { Character, CAST, ACCENTS } from './characters.js';
 import { Kit, PAT } from './kit.js';
@@ -393,12 +393,15 @@ const menus = new Menus({
   layer: () => isOn('settings') ? $('settings') : isOn('vsend') ? $('vsend') : isOn('vspause') ? $('vspause') : G.st === 'vsmenu' ? $('vsmenu') : isOn('end') ? $('end') : isOn('pause') ? $('pause') : G.st === 'title' ? $('title') : G.st === 'select' ? $('select') : G.st === 'hostin' ? $('hostin') : G.st === 'host' ? $('host') : null,
   first: (root, all) => ({ vsmenu: $('vs-race'), vspause: $('vs-go'), vsend: $('vs-again'), title: $('b-solo'), select: $('go').disabled ? $('s-back') : $('go'), pause: $('p-go'), end: $('e-next').hidden ? $('e-stay') : $('e-next'), hostin: $('hpw'), settings: root.querySelector('[data-q][aria-pressed="true"]') }[root.id] || all[0]),
   back: root => { const id = { vsmenu: 'vs-back', vspause: 'vs-go', vsend: 'vs-other', settings: 's-close', pause: 'p-go', end: 'e-stay', select: 's-back', hostin: 'h-back', host: 'h-quit' }[root.id]; if (id) $(id).click(); },
-  cycle: d => { if (G.st === 'select') pick(sel + d); },
+  cycle: (d, who) => {
+    if (G.st === 'select') pick(sel + d);
+    else if (G.st === 'vsmenu' && who >= 0) vsChar(pads().length > 1 ? Math.min(1, who) : 1, d); // each controller picks its own character
+  },
   onPad: () => { G.hintKey = null; if (G.mode) modeline(); },
 });
 // the right words for whatever is in the player's hands
 // a controller wins: if one is plugged in, every prompt names its buttons, whatever was touched last
-const padOn = () => menus.mode === 'pad' || [...(navigator.getGamepads?.() || [])].some(Boolean);
+const padOn = () => menus.mode === 'pad' || pads().length > 0;
 const hint = (touchText, keyText, padText) => padOn() ? padText : TOUCH ? touchText : keyText;
 for (const n of ['gamepadconnected', 'gamepaddisconnected']) addEventListener(n, () => { G.hintKey = null; if (G.mode) modeline(); vsNote(); });
 for (const n of ['pointerdown', 'keydown']) addEventListener(n, () => audio.start(), { once: true });
@@ -425,7 +428,7 @@ canvas.addEventListener('touchmove', e => { e.preventDefault(); for (const t of 
 const tend = e => { for (const t of e.changedTouches) { if (t.identifier === touch.id) { touch = { id: null, x: 0, y: 0 }; $('stick').classList.remove('on'); $('nub').style.transform = ''; } if (lt && t.identifier === lt.id) lt = null; } }; canvas.addEventListener('touchend', tend); canvas.addEventListener('touchcancel', tend);
 const hold = (id, dn, up) => { $(id).addEventListener('pointerdown', e => { e.preventDefault(); dn(); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $(id).addEventListener(n, () => up?.()); }; hold('t-jump', () => { inp.jump = true; touch.held = true; }, () => touch.held = false); hold('t-check', toLantern); hold('f-act', () => fbtn.down = true, () => fbtn.down = false); $('f-leave').addEventListener('click', () => endAct()); hold('t-drop', dropPresent); hold('act', interact); hold('t-pause', () => setPause(true)); hold('t-boost', () => touch.boost = true, () => touch.boost = false);
 let pad = {}; function gamepad(dt) {
-  const g = [...(navigator.getGamepads?.() || [])].find(Boolean); G.padA = G.padRT = G.padLT = false; if (!g) return null;
+  const g = anyPad(); G.padA = G.padRT = G.padLT = false; if (!g) return null;
   const dz = v => Math.abs(v) < .16 ? 0 : v, b = i => g.buttons[i]?.pressed, busy = G.menu, on = (i, f) => { if (b(i) && !pad[i] && !busy) f(); pad[i] = b(i); };
   // while a menu is up, just remember what is held so it doesn't fire when the menu closes
   if (busy) { g.buttons.forEach((x, i) => pad[i] = x.pressed); return { x: 0, y: 0, held: false, run: false }; }
@@ -578,7 +581,12 @@ function vsMenu() {
   versus.stop(); if (net) { net.leave(); net = null; for (const r of remotes.values()) dropRemote(r); remotes.clear(); }
   endAct(false); dismount(false); presents.reset(); G.st = 'vsmenu'; G.paused = false; line.forEach(c => c.root.visible = true); show('vsmenu'); vsNames(); vsNote(); audio.start(); audio.play('ui');
 }
-const vsNote = () => { $('vs-note').textContent = padOn() ? 'Left stick moves, A jumps, X uses items, Start pauses. With one controller it is Player 2\'s, and Player 1 has WASD and Space.' : 'Player 1: WASD and Space. Player 2: arrows and Enter. Controllers work too.'; };
+const vsNote = () => {
+  const n = pads().length; $('vs-note').textContent = n > 1 ? '2 controllers ready. Player 1 and Player 2 each pick a character with LB and RB. Left stick moves, A jumps, X uses items.'
+    : padOn() ? '1 controller: it plays Player 2, and Player 1 has WASD and Space. For two, press a button on the second controller.'
+      : 'Player 1: WASD and Space. Player 2: arrows and Enter. For controllers, press a button on each.';
+};
+function vsChar(i, d) { do vsPick[i] = (vsPick[i] + d + CAST.length) % CAST.length; while (vsPick[0] === vsPick[1]); vsNames(); line[vsPick[i]].play(1); audio.play('ui'); }
 const vsNames = () => vsPick.forEach((n, i) => $('vs-c' + i).textContent = `Player ${i + 1}: ${CAST[n].name}`);
 function vsStart(id) {
   G.st = 'versus'; setLevel(1); show(); line.forEach(c => c.root.visible = false); hero.root.visible = false; blob.visible = false; myBoard.visible = false; cam.clearViewOffset(); document.exitPointerLock?.(); document.activeElement?.blur(); versus.start(id);
@@ -637,7 +645,7 @@ const on = (id, f) => $(id).addEventListener('click', f);
 const openHostForm = () => { G.st = 'hostin'; show('hostin'); $('hmsg').textContent = available() ? '' : $('offline').textContent; if (!TOUCH && menus.mode !== 'pad') $('hpw').focus(); audio.start(); audio.play('ui'); };
 // a phone joins as a climber; a bigger screen becomes the view of everyone's climb
 const friends = () => TOUCH ? toSelect(true) : openHostForm();
-on('b-split', vsMenu); on('vs-back', () => { G.st = 'title'; show('title'); }); for (const id in GAMES) on('vs-' + id, () => vsStart(id)); for (const i of [0, 1]) on('vs-c' + i, () => { do vsPick[i] = (vsPick[i] + 1) % CAST.length; while (vsPick[0] === vsPick[1]); vsNames(); line[vsPick[i]].play(1); audio.play('ui'); });
+on('b-split', vsMenu); on('vs-back', () => { G.st = 'title'; show('title'); }); for (const id in GAMES) on('vs-' + id, () => vsStart(id)); for (const i of [0, 1]) on('vs-c' + i, () => vsChar(i, 1));
 on('vs-go', () => versus.pause(false)); on('vs-restart', () => { $('vspause').classList.remove('on'); versus.again(); }); on('vs-again', () => versus.again()); on('vs-other', vsMenu); on('vs-quit', vsQuit); on('vs-end-quit', vsQuit);
 on('h-join', () => toSelect(true)); on('h-back', () => { G.st = 'title'; show('title'); }); $('hostform').addEventListener('submit', e => { e.preventDefault(); openHost(); }); on('h-quit', quit); on('b-solo', () => { G.goTrack = false; toSelect(false); }); on('b-gp', () => { G.goTrack = true; toSelect(false); $('go').textContent = 'Go to the track'; }); on('p-track', () => { setPause(false); toTrack(); if (!TOUCH) lock(); }); on('b-friends', friends); on('b-set', () => { $('settings').classList.add('on'); audio.start(); }); on('p-set', () => $('settings').classList.add('on')); on('s-close', () => $('settings').classList.remove('on'));
 on('prev', () => pick(sel - 1)); on('next', () => pick(sel + 1)); on('s-back', () => { G.st = 'title'; show('title'); }); $('panel').addEventListener('submit', e => { e.preventDefault(); start(); }); on('m-cozy', () => setMode('cozy')); for (const n of [1, 2, 3]) on('m-l' + n, () => { setLevel(n); cfg.level = n; save(); audio.play('ui'); }); on('e-next', () => { setLevel(G.level + 1); cfg.level = G.level; save(); reset(); toast(`Level ${G.level}: ${LEVELS[G.level - 1].name}`, LEVELS[G.level - 1].blurb, 5200); if (!TOUCH) lock(); }); on('m-classic', () => setMode('classic'));

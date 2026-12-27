@@ -1,6 +1,7 @@
 // Two players, one screen. Each half has its own camera and controls, and plays one of the competitive games.
 import * as THREE from 'three';
 import { Player } from './physics.js';
+import { pads } from './ui.js';
 import { Character } from './characters.js';
 import { Boarder, boardModel, RUNS, TOP, FOOT, snowAt } from './board.js';
 import { Balance } from './snowball.js';
@@ -21,7 +22,7 @@ const ALL = new Set(KEYS.flatMap(k => Object.values(k).flat()));
 export const LABELS = [{ move: 'WASD', jump: 'Space', act: 'E', back: 'R' }, { move: 'Arrows', jump: 'Enter', act: '/', back: '.' }];
 const PAD = { move: 'Left stick', jump: 'A', act: 'X', back: 'Y', pad: true };
 // two controllers: one each. One controller: it is player two's, and player one has the keyboard.
-const padFor = i => { const pads = [...(navigator.getGamepads?.() || [])].filter(Boolean); return pads.length > 1 ? pads[i] : i === 1 ? pads[0] : null; };
+const padFor = i => { const all = pads(); return all.length > 1 ? all[i] : i === 1 ? all[0] : null; };
 
 // ---------- the games ----------
 // Each has setup(v), update(v, dt, live), cam(v, p, dt), hud(v, p) and, once decided, sets v.result.

@@ -81,7 +81,7 @@ From the title screen on a computer or TV: Snowmobile Grand Prix, tree climb rac
 | Player 1 | WASD | Space | E | R | Q / C |
 | Player 2 | Arrows | Enter | / | . | M / , |
 
-With two controllers each player has one. With one controller it belongs to Player 2 and Player 1 uses the keyboard. Esc or Start pauses.
+With two controllers each player has one (press a button on each so the browser sees it; the first pressed is Player 1), LB and RB pick your character, and either one works the menus. With one controller it belongs to Player 2 and Player 1 uses the keyboard. Esc or Start pauses.
 
 ## Controller and keyboard
 Every screen works without a mouse. **Controller:** stick or D-pad moves the highlight, A chooses, B goes back, LB/RB change character, and A on a text field opens an on-screen keyboard. In game: A jumps (hold to climb or reel), LB interacts, X throws or drops, Y returns to the lantern, View starts a race, Start pauses. **Keyboard:** arrows or WASD move, Enter or Space chooses, Esc goes back.

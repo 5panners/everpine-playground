@@ -2,6 +2,17 @@
 const $ = id => document.getElementById(id);
 const DIR = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] };
 
+// every controller that is plugged in (a stray receiver with hardly any buttons doesn't count)
+export const pads = () => [...(navigator.getGamepads?.() || [])].filter(g => g && g.connected !== false && g.buttons.length >= 8);
+// all of them as one, so menus and solo play answer to whichever you pick up
+export function anyPad() {
+  const all = pads(); if (all.length < 2) return all[0] || null;
+  return {
+    buttons: Array.from({ length: Math.max(...all.map(g => g.buttons.length)) }, (_, i) => ({ pressed: all.some(g => g.buttons[i]?.pressed), value: Math.max(...all.map(g => g.buttons[i]?.value || 0)) })),
+    axes: [0, 1, 2, 3].map(i => all.reduce((a, g) => Math.abs(g.axes[i] || 0) > Math.abs(a) ? g.axes[i] : a, 0)),
+  };
+}
+
 export class Menus {
   // layer(): the screen or dialog that is taking input now, or null while playing
   constructor({ layer, first, back, cycle, onPad }) {
@@ -53,7 +64,7 @@ export class Menus {
   goBack(root) { if (root.id === 'osk') this.closeKeyboard(); else this.back(root); }
   // call every frame. Returns true while a menu has the controller.
   update(dt) {
-    const g = [...(navigator.getGamepads?.() || [])].find(Boolean), root = this.top;
+    const g = anyPad(), root = this.top;
     if (root !== this.last) {
       this.last = root; this.wantFocus = !!root && this.mode !== 'mouse';
       // never leave the highlight on something that has gone: Space in the game would press it
@@ -73,7 +84,7 @@ export class Menus {
     if (!root) return false;
     if (press.a) this.activate(root, true); else if (press.b) this.goBack(root);
     else if (root.id === 'osk') { if (press.x) this.put(null); else if (press.start) this.closeKeyboard(); }
-    else if (press.start) this.goBack(root); else if (press.lb) this.cycle(-1); else if (press.rb) this.cycle(1);
+    else if (press.start) this.goBack(root); else if (press.lb || press.rb) this.cycle(press.rb ? 1 : -1, pads().findIndex(q => q.buttons[4]?.pressed || q.buttons[5]?.pressed));
     return true;
   }
   // ---------- on-screen keyboard ----------
