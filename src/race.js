@@ -24,7 +24,7 @@ export class Race {
   constructor(h) {
     this.h = h; this.phase = 'off'; this.sleds = h.rides.list.filter(v => v.gp !== undefined); this.shots = []; this.boxOff = BOXES.map(() => 0); this.t = 0;
     const b = new Kit(); b.sph(.45, { c: '#ffffff', p: PAT.puff, r: .9, e: .15, s: 0, nc: 1 }); this.ballGeo = b.geometry();
-    try { this.record = JSON.parse(localStorage.getItem('everpine.gp') || '{}'); } catch { this.record = {}; }
+    try { this.record = JSON.parse(localStorage.getItem('everpine.gp2') || '{}'); } catch { this.record = {}; }
   }
   get racing() { return this.phase === 'count' || this.phase === 'run'; }
   get local() { return !!this.duo; } // two players on one screen
@@ -200,7 +200,7 @@ export class Race {
     this.h.send({ k: 'gpf', t: m.done });
     this.newRecord = !this.record.race || m.done < this.record.race;
     this.record = { race: this.newRecord ? m.done : this.record.race, lap: Math.min(m.best, this.record.lap || 1e9) };
-    try { localStorage.setItem('everpine.gp', JSON.stringify(this.record)); } catch { /* private window */ }
+    try { localStorage.setItem('everpine.gp2', JSON.stringify(this.record)); } catch { /* private window */ }
     if (!this.duo) this.verdict();
   }
   get won() { const r = this.rival; return !r?.done || this.me.done <= r.done; }
