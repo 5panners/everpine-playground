@@ -12,7 +12,7 @@ import { Race, ITEMS, TIERS, GRID, raceTime } from './race.js';
 import { Fishing } from './fishing.js';
 import { Playground } from './playground.js';
 import { signpost } from './signs.js';
-import { Balance } from './snowball.js';
+import { Balance, R as BALL, FALL } from './snowball.js';
 import { Boarder, boardModel, snowAt, FOOT } from './board.js';
 import { Menus, pads, anyPad } from './ui.js';
 import { Versus, GAMES } from './versus.js';
@@ -346,7 +346,7 @@ function startAct(a) {
 function endAct(place = true, at, fling) {
   const a = G.act; if (!a) return; G.act = null; $('bal').classList.remove('on');
   if (a.board) { endBoard(place, at); return; }
-  if (a.ball) { if (balance.riding) balance.fall(); hero.root.rotation.set(0, hero.root.rotation.y, 0); if (place) { const c = balance.centre, q = at || V(c.x - Math.sin(me.yaw) * 1.6, c.y - .6, c.z - Math.cos(me.yaw) * 1.6); me.reset(q, me.yaw); if (fling) { me.vel.copy(fling); me.grounded = false; } G.peak = me.pos.y; } return; } fishing.stop(); $('fish').classList.remove('on'); if (a.play) park.stop(a.play); hero.root.rotation.x = 0;
+  if (a.ball) { if (balance.riding) balance.fall(); hero.root.rotation.set(0, hero.root.rotation.y, 0); if (place) { const c = balance.centre, q = at || V(c.x - Math.sin(me.yaw) * (BALL + .75), c.y - .6, c.z - Math.cos(me.yaw) * (BALL + .75)); me.reset(q, me.yaw); if (fling) { me.vel.copy(fling); me.grounded = false; } G.peak = me.pos.y; } return; } fishing.stop(); $('fish').classList.remove('on'); if (a.play) park.stop(a.play); hero.root.rotation.x = 0;
   if (!place) return; const q = (at || (a.fish ? a.fish.seat.clone().add(V(-Math.sin(a.fish.yaw) * .8, .05, -Math.cos(a.fish.yaw) * .8)) : a.play.pos.clone().add(V(0, .1, 0)))).clone();
   me.reset(q, me.yaw); if (fling) { me.vel.copy(fling); me.grounded = false; audio.play('bounce'); } G.peak = me.pos.y; if (!TOUCH && a.fish) lock();
 }
@@ -360,7 +360,7 @@ function actUpdate(dt) {
     balance.feet(me.pos); const f = [Math.sin(me.yaw), Math.cos(me.yaw)]; hero.root.position.copy(me.pos); hero.root.rotation.set(l.x * f[0] + l.z * f[1], 0, -(l.x * f[1] - l.z * f[0])); G.sit = false; G.walk = sp > .3;
     if (sp > 1 && Math.random() < dt * sp * 3) fx.puff(balance.pos.clone().setY(ground(balance.pos.x, balance.pos.z)), 1, .8, .18);
     // the dot shows which way you are tipping, as seen by the camera
-    const s = Math.sin(cv.yaw), c = Math.cos(cv.yaw), right = -l.x * c + l.z * s, fwd = l.x * s + l.z * c, m = Math.hypot(l.x, l.z) / .72; $('b-dot').style.transform = `translate(${right / .72 * 40}px,${-fwd / .72 * 40}px)`; $('b-dot').style.background = m > .65 ? '#e2304a' : '#2f9a66';
+    const s = Math.sin(cv.yaw), c = Math.cos(cv.yaw), right = -l.x * c + l.z * s, fwd = l.x * s + l.z * c, m = Math.hypot(l.x, l.z) / FALL; $('b-dot').style.transform = `translate(${right / FALL * 40}px,${-fwd / FALL * 40}px)`; $('b-dot').style.background = m > .65 ? '#e2304a' : '#2f9a66';
     $('b-time').textContent = fmt(balance.time); $('b-stars').textContent = balance.stars; $('b-best').textContent = balance.best ? `Best ${fmt(balance.best)}` : '';
     if (ev.includes('fall')) { const t = balance.time, out = V(l.x, 0, l.z).normalize(), q = me.pos.clone().addScaledVector(out, .5); audio.play('poof'); toast('Tumbled off!', `You lasted ${fmt(t)} with ${balance.stars} star${balance.stars === 1 ? '' : 's'}`, 3200, 'fall'); endAct(true, q, V(out.x * 4, 3, out.z * 4)); }
   } else if (a.fish) {

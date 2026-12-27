@@ -5,7 +5,10 @@ import { Kit, PAT } from './kit.js';
 import { ground, BOUND } from './terrain.js';
 import { glows } from './materials.js';
 
-export const R = .85;
+export const R = 1.15;
+// a longer pendulum tips more slowly, so size sets how fast you have to react
+export const FALL = .8;
+const TIP = 3.1 * .85 / R;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 
 export class Balance {
@@ -40,7 +43,7 @@ export class Balance {
       this.vel.x += ax * dt; this.vel.z += az * dt;
       // gravity tips you further over; the ball moving under you pushes you back
       this.wob.x += (-this.wob.x * 1.5 + (Math.random() - .5) * 9) * dt; this.wob.z += (-this.wob.z * 1.5 + (Math.random() - .5) * 9) * dt;
-      this.leanV.x += (this.lean.x * 3.1 - ax / 1.9 + this.wob.x * (.14 + .22 * hard)) * dt; this.leanV.z += (this.lean.z * 3.1 - az / 1.9 + this.wob.z * (.14 + .22 * hard)) * dt;
+      this.leanV.x += (this.lean.x * TIP - ax / 1.9 + this.wob.x * (.1 + .16 * hard)) * dt; this.leanV.z += (this.lean.z * TIP - az / 1.9 + this.wob.z * (.1 + .16 * hard)) * dt;
       this.leanV.multiplyScalar(Math.exp(-1.5 * dt)); this.lean.addScaledVector(this.leanV, dt);
       if (hop && this.squash > -.05) { this.sv = -4.5; this.leanV.x += (Math.random() - .5) * .5; this.leanV.z += (Math.random() - .5) * .5; ev.push('boing'); }
     }
@@ -55,7 +58,7 @@ export class Balance {
     const rr = Math.hypot(this.pos.x, this.pos.z); if (rr > BOUND) this.pos.multiplyScalar(BOUND / rr);
     if (this.riding) {
       if (this.star.visible && Math.hypot(this.star.position.x - this.pos.x, this.star.position.z - this.pos.z) < 1.2) { this.stars++; ev.push('star'); this.placeStar(); }
-      if (Math.hypot(this.lean.x, this.lean.z) > .72) { this.fall(); ev.push('fall'); }
+      if (Math.hypot(this.lean.x, this.lean.z) > FALL) { this.fall(); ev.push('fall'); }
     } else if (this.pos.distanceTo(this.home) > 4) { this.idle += dt; if (this.idle > 12) { this.reset(); ev.push('home'); } }
     const sp = this.vel.length(); if (sp > .01) this.mesh.rotateOnWorldAxis(V().crossVectors(UP, this.vel).normalize(), sp * dt / R);
     this.sync(); return ev;

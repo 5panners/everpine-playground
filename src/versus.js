@@ -4,7 +4,7 @@ import { Player } from './physics.js';
 import { pads } from './ui.js';
 import { Character } from './characters.js';
 import { Boarder, boardModel, RUNS, TOP, FOOT, snowAt } from './board.js';
-import { Balance } from './snowball.js';
+import { Balance, R as BALL, FALL } from './snowball.js';
 import { Fishing } from './fishing.js';
 import { ITEMS, TIERS, raceTime } from './race.js';
 import { LAPS } from './circuit.js';
@@ -185,7 +185,7 @@ const balance = {
       const dir = { x: -q.y * s - q.x * co, z: -q.y * co + q.x * s };
       if (live) for (const e of b.update(dt, b.riding ? dir : { x: 0, z: 0 }, b.riding && q.jump)) {
         if (e === 'boing') v.h.audio.play('bounce'); else if (e === 'bonk') v.h.audio.play('land', .7); else if (e === 'star') { p.stars++; v.h.audio.play('check'); v.h.fx.spark(b.feet(V()).setY(b.pos.y + 2), 26, '#ffd36a', 4); }
-        else if (e === 'fall') { p.fell = v.t; v.say(p, 'Tumbled off!'); v.h.audio.play('poof'); const out = V(l.x, 0, l.z).normalize(), at = b.centre.addScaledVector(out, 1.6); at.y = ground(at.x, at.z); p.ch.root.position.copy(at); p.ch.root.rotation.set(0, Math.atan2(-out.x, -out.z), 0); p.ch.yaw = p.ch.root.rotation.y; v.h.fx.puff(at, 24, 4, .4); }
+        else if (e === 'fall') { p.fell = v.t; v.say(p, 'Tumbled off!'); v.h.audio.play('poof'); const out = V(l.x, 0, l.z).normalize(), at = b.centre.addScaledVector(out, BALL + .75); at.y = ground(at.x, at.z); p.ch.root.position.copy(at); p.ch.root.rotation.set(0, Math.atan2(-out.x, -out.z), 0); p.ch.yaw = p.ch.root.rotation.y; v.h.fx.puff(at, 24, 4, .4); }
       }
       if (b.riding) { if (Math.hypot(b.vel.x, b.vel.z) > .4) p.ch.yaw = Math.atan2(b.vel.x, b.vel.z); b.feet(p.ch.root.position); const f = [Math.sin(p.ch.yaw), Math.cos(p.ch.yaw)], y = p.ch.yaw; p.ch.update(dt, { speed: Math.hypot(b.vel.x, b.vel.z) > .3 ? 3 : 0, grounded: true, vy: 0, yaw: y }); p.ch.root.rotation.set(l.x * f[0] + l.z * f[1], y, -(l.x * f[1] - l.z * f[0]), 'YXZ'); }
       else p.ch.update(dt, { speed: 0, grounded: true, vy: 0, yaw: p.ch.yaw });
@@ -194,9 +194,9 @@ const balance = {
     if (a.fell || b.fell) v.win(a.fell && b.fell ? (a.fell === b.fell ? -1 : a.fell > b.fell ? 0 : 1) : a.fell ? 1 : 0, 'stayed on longest');
     else if (v.t > 90) v.win(a.stars === b.stars ? -1 : a.stars > b.stars ? 0 : 1, 'collected the most stars');
   },
-  cam(v, p, dt) { const b = p.ball; p.follow(V(b.pos.x, ground(b.pos.x, b.pos.z) + 2, b.pos.z), null, .34, 7.5, dt, 2); },
+  cam(v, p, dt) { const b = p.ball; p.follow(V(b.pos.x, ground(b.pos.x, b.pos.z) + BALL * 2 + .3, b.pos.z), null, .34, 7.5, dt, 2); },
   hud: (v, p) => [raceTime(p.fell || v.t), `${p.stars} stars`],
-  meter: p => p.ball.riding ? { v: Math.hypot(p.ball.lean.x, p.ball.lean.z) / .72, c: Math.hypot(p.ball.lean.x, p.ball.lean.z) > .47 ? '#e2304a' : '#4fbf7a' } : null,
+  meter: p => p.ball.riding ? { v: Math.hypot(p.ball.lean.x, p.ball.lean.z) / FALL, c: Math.hypot(p.ball.lean.x, p.ball.lean.z) > FALL * .65 ? '#e2304a' : '#4fbf7a' } : null,
   cleanup(v) { for (const p of v.players) p.ball.reset(); this.second.spin.visible = false; this.second.col.y = -999; this.second.col.inv[7] = 999; },
 };
 
