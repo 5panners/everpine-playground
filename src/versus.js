@@ -25,8 +25,8 @@ export const LABELS = [{ move: 'WASD', jump: 'Space', act: 'E', back: 'R' }, { m
 const climb = {
   name: 'Tree climb', blurb: 'First to the star wins.', help: k => `${k.move} move, ${k.jump} jump, ${k.back} back to lantern`,
   setup(v) {
-    const L = v.h.L(), side = V(Math.cos(L.startYaw), 0, -Math.sin(L.startYaw));
-    for (const p of v.players) { p.body = new Player(); p.body.reset(L.start.clone().addScaledVector(side, p.i ? -1.3 : 1.3), L.startYaw); Object.assign(p, { from: -1, check: 0, best: 0 }); p.look(p.body.pos, L.startYaw, .22); }
+    v.h.clearBells(); const L = v.h.L(), side = V(Math.cos(L.startYaw), 0, -Math.sin(L.startYaw));
+    for (const p of v.players) { p.body = new Player(); p.body.reset(L.start.clone().addScaledVector(side, p.i ? -1.3 : 1.3), L.startYaw); Object.assign(p, { from: -1, check: 0, best: 0, bells: 0 }); p.look(p.body.pos, L.startYaw, .22); }
   },
   update(v, dt, live) {
     const L = v.h.L(), world = v.h.world;
@@ -37,6 +37,7 @@ const climb = {
       if (Math.hypot(inp.x, inp.z) > .1) b.yaw = Math.atan2(inp.x, inp.z);
       b.update(dt, inp, world);
       for (const e of b.events) { if (e === 'jump') v.h.audio.play('jump'); else if (e === 'bounce') { v.h.audio.play('bounce'); p.ch.squash(5); } else if (e[0] === 'land' && e[1] > 8) { v.h.audio.play('land', .6); v.h.fx.puff(b.pos, 10, 2, .3); } } b.events.length = 0;
+      if (live) p.bells += v.h.takeBell(b.pos);
       const on = b.on;
       if (b.grounded && on && on.step >= 0) { p.from = on.step; for (let i = p.check + 1; i < L.checks.length; i++) if (on.step >= L.checks[i].step) { p.check = i; v.say(p, 'Lantern lit'); v.h.audio.play('check'); } if (on.step === L.steps.length - 1 && !v.result) v.win(p.i, 'reached the star'); }
       else if (b.grounded && !on) p.from = -1;
@@ -51,7 +52,8 @@ const climb = {
     if (n && b.grounded && v.t - p.cv.lookT > 1.5) { const e = n.mv ? V().copy(n.mvLocal).applyMatrix4(n.mv.mat) : n.way.length ? n.enter : n.enter.clone().lerp(n.exit, .5); if (Math.hypot(e.x - b.pos.x, e.z - b.pos.z) > 1.4) yaw = Math.atan2(e.x - b.pos.x, e.z - b.pos.z); }
     p.follow(V().copy(b.pos).setY(b.pos.y + 1.2), yaw, .28, 7, dt, 2);
   },
-  hud: (v, p) => [`${Math.max(0, Math.round(p.body.pos.y - v.h.L().start.y))} m`, p.check ? `Lantern ${p.check}` : 'No lantern yet'],
+  hud: (v, p) => [`${Math.max(0, Math.round(p.body.pos.y - v.h.L().start.y))} m`, `${p.bells} ${p.bells === 1 ? 'bell' : 'bells'}${p.check ? `  ·  Lantern ${p.check}` : ''}`],
+  cleanup(v) { v.h.clearBells(); },
 };
 
 const board = {

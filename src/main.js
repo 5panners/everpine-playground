@@ -561,6 +561,8 @@ function vsLight(f, c) {
 }
 const versus = new Versus({
   scene, world, L: () => L, S, mat: S.mat, fx, audio, rides, gp, fishing, balance, park, seat, poseBoard, renderer, post, pr: () => maxRes() * res, light: vsLight,
+  clearBells: () => { got = new Set(); }, // bells are up for grabs: first one there takes each
+  takeBell: pos => { let n = 0; L.bells.forEach((b, i) => { if (!got.has(i) && b.distanceToSquared(tmp.copy(pos).setY(pos.y + .65)) < 1.25) { got.add(i); n++; audio.play('bell'); fx.spark(b, 20); } }); return n; },
   sledSnow: (v, dt, i) => sledSnow(v, dt, i), count: (text, sound) => { const c = $('count'); c.textContent = text; if (sound) audio.play(sound); c.style.animation = 'none'; c.offsetWidth; c.style.animation = ''; if (sound === 'go') setTimeout(() => c.textContent = '', 900); },
   drawMap: (g, dots) => drawTrack(g, dots.map(([p, c]) => [p, c, 9])), chars: () => vsPick.map((n, i) => ({ id: CAST[n].id, accent: i ? (CAST[n].accent + 2) % ACCENTS.length : cfg.accents[CAST[n].id] ?? CAST[n].accent })),
 });
