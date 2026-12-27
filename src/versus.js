@@ -63,12 +63,12 @@ const climb = {
 };
 
 const board = {
-  name: 'Snowboarding', blurb: 'Best trick score by the bottom of the run.', help: k => `${k.pad ? 'Left stick carves, RT speeds up, LT brakes' : `${k.move}: carve, up to speed up, down to brake`}. ${k.jump} to jump and grab`,
+  name: 'Snowboard race', blurb: 'First to the bottom wins.', help: k => `${k.pad ? 'Left stick carves, RT speeds up, LT brakes' : `${k.move}: carve, up to speed up, down to brake`}. ${k.jump} to jump and grab`,
   setup(v) {
     this.run = ((this.run ?? -1) + 1) % RUNS.length; const run = RUNS[this.run];
     for (const p of v.players) {
       const r = p.rider = new Boarder(v.h.S.snowTrees); r.drop(this.run); const side = p.i ? 3 : -3; r.pos.x += -run.dz * side; r.pos.z += run.dx * side; r.pos.y = snowAt(r.pos.x, r.pos.z);
-      p.deck = v.add(new THREE.Mesh(boardModel(COLS[p.i]), v.h.mat)); p.deck.castShadow = true; p.end = false; p.trick = ''; p.look(r.pos, r.yaw, .34); v.h.poseBoard(p.ch.root, p.deck, r.pos, r.yaw, 0, 0);
+      p.deck = v.add(new THREE.Mesh(boardModel(COLS[p.i]), v.h.mat)); p.deck.castShadow = true; p.end = 0; p.look(r.pos, r.yaw, .34); v.h.poseBoard(p.ch.root, p.deck, r.pos, r.yaw, 0, 0);
     }
   },
   update(v, dt, live) {
@@ -79,15 +79,19 @@ const board = {
         if (e === 'jump') v.h.audio.play('jump'); else if (e === 'land') { v.h.audio.play('land', .8); v.h.fx.puff(r.pos, 10, 3, .24); } else if (e === 'bump') v.h.audio.play('hard'); else if (e === 'grind') v.h.audio.play('grind');
         else if (e === 'wipe') { v.h.audio.play('poof'); v.h.fx.puff(r.pos, 40, 6, .7, '#ffffff', 3); v.say(p, 'Wipeout!'); } else if (e.trick) { v.say(p, `${e.trick}  +${e.pts}`); v.h.audio.play('trick'); }
       }
-      if (!p.end && Math.hypot(r.pos.x, r.pos.z) < FOOT + 14) { p.end = true; v.say(p, 'Finished'); v.h.audio.play('check'); }
+      if (live && !p.end && Math.hypot(r.pos.x, r.pos.z) < FOOT + 14) { p.end = v.t; v.say(p, 'Finished'); v.h.audio.play('check'); }
       p.ch.yaw = r.yaw + r.spin + r.slide; v.h.poseBoard(p.ch.root, p.deck, r.pos, p.ch.yaw, r.pitch + r.flip, r.roll);
       p.ch.update(dt, { board: true, grab: r.grab, speed: 0, grounded: r.grounded, vy: r.vy, yaw: p.ch.yaw });
       if (live && r.grounded && r.speed > 3) for (let i = Math.floor(dt * r.speed * (2 + (r.brake + r.skid) * 16) + Math.random()); i > 0; i--) v.h.fx.add(r.pos.x - r.vx / r.speed * .7, r.pos.y + .1, r.pos.z - r.vz / r.speed * .7, -r.vx * .08 + Math.random() * 2 - 1, .6 + Math.random() * 1.8, -r.vz * .08 + Math.random() * 2 - 1, .6, .2 + (r.brake + r.skid) * .25, '#eef3ff', { grow: 1, a: .6, g: 3 });
     }
-    const [a, b] = v.players; if (live && !v.result && (a.end && b.end || v.t > 90)) { const x = Math.round(a.rider.score), y = Math.round(b.rider.score); v.win(x === y ? -1 : x > y ? 0 : 1, `scored ${Math.max(x, y)} to ${Math.min(x, y)}`); }
+    // first across the line. Should nobody get there, whoever is furthest down takes it.
+    const [a, b] = v.players; if (!live || v.result) return;
+    if (a.end || b.end) v.win(a.end && b.end && a.end === b.end ? -1 : a.end && (!b.end || a.end < b.end) ? 0 : 1, `was first to the bottom, in ${raceTime(a.end && b.end ? Math.min(a.end, b.end) : a.end || b.end)}`);
+    else if (v.t > 90) { const x = this.toGo(a), y = this.toGo(b); v.win(x === y ? -1 : x < y ? 0 : 1, 'got furthest down'); }
   },
   cam(v, p, dt) { const r = p.rider; p.follow(V().copy(r.pos).setY(r.pos.y + 1.25), r.speed > 2 && v.t - p.cv.lookT > 1 ? Math.atan2(r.vx, r.vz) : null, .33, 8.5, dt, 3); },
-  hud: (v, p) => [String(Math.round(p.rider.score)), p.end ? 'At the bottom' : `${Math.max(0, Math.round(Math.hypot(p.rider.pos.x, p.rider.pos.z) - FOOT - 14))} m to go`],
+  toGo: p => Math.max(0, Math.hypot(p.rider.pos.x, p.rider.pos.z) - FOOT - 14),
+  hud(v, p) { const o = v.players[1 - p.i], mine = this.toGo(p), ahead = p.end || o.end ? p.end && (!o.end || p.end <= o.end) : mine <= this.toGo(o); return [ahead ? '1st' : '2nd', p.end ? `Finished  ${raceTime(p.end)}` : `${Math.round(mine)} m to go  ${raceTime(v.t)}`]; },
 };
 
 const race = {

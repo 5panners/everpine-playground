@@ -77,8 +77,8 @@ ok('climb: both players can stand on every fixed platform, bottom to top', !sunk
 await start('board');
 const riders = () => __game.versus.players.map(p => [p.rider.pos.x, p.rider.pos.z]);
 d = await moved(['KeyW', 'ArrowUp'], riders, 60); ok('board: both ride downhill', d[0] > 8 && d[1] > 8, d.map(x => x.toFixed(1)).join(' '));
-await ev(() => { const v = __game.versus; v.players[0].rider.score = 500; v.t = 90; }); await steps(120);
-ok('board: the higher score wins', await ev(() => __game.versus.result?.i === 0 && __game.versus.over), await ev(() => document.getElementById('vs-why').textContent));
+await page.keyboard.down('ArrowUp'); await steps(600); await page.keyboard.up('ArrowUp');
+ok('board: first to the bottom wins, whatever the trick score', await ev(() => __game.versus.result?.i === 1 && __game.versus.over), await ev(() => document.getElementById('vs-why').textContent));
 
 // Ice fishing: a bot for each, fishing through real key events
 await start('fishing');
