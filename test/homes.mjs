@@ -19,14 +19,14 @@ const r = await p.evaluate(() => {
   }
   out.push(['walk into every house and unwrap', !bad.length, `${g.presents.count}/${g.S.homes.length} opened, failed: ${bad}`]);
   const stuck = [];
-  for (const v of g.rides.list.filter(v => v.type === 'sled')) {
+  for (const v of g.rides.list.filter(v => v.type === 'sled' && v.gp === undefined)) {
     g.me.reset(v.pos.clone().add(new V(1.4, .2, 0))); g.run(20); g.interact(); if (g.G.ride !== v) { stuck.push(v.i + ':nomount'); continue; }
     const from = v.pos.clone(); key('KeyW', true); g.run(100); key('KeyW', false);
     if (Math.hypot(v.pos.x - from.x, v.pos.z - from.z) < 4) stuck.push(v.i + ':short ' + v.pos.distanceTo(from).toFixed(1));
     g.interact(); g.run(30); if (g.G.ride || !g.me.grounded) stuck.push(v.i + ':dismount');
     g.rides.park(v);
   }
-  out.push(['every snowmobile mounts, drives and dismounts', !stuck.length, `${g.rides.list.filter(v => v.type === 'sled').length} sleds ${stuck}`]);
+  out.push(['every roaming snowmobile mounts, drives and dismounts', !stuck.length, `${g.rides.list.filter(v => v.type === 'sled' && v.gp === undefined).length} sleds ${stuck}`]);
   // drive flat out into a house: must not pass through the back wall
   const h = g.S.homes[0], v = g.rides.list[0], c = Math.cos(h.ry), s = Math.sin(h.ry);
   v.pos.set(h.x - s * (h.d / 2 + 14), 0, h.z - c * (h.d / 2 + 14)); v.pos.y = g.ground?.(v.pos.x, v.pos.z) ?? h.floor; v.gy = v.pos.y; v.yaw = h.ry;

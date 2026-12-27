@@ -7,6 +7,8 @@ import { buildScenery, levelMeshes } from './scenery.js';
 import { insideHome } from './homes.js';
 import { Presents } from './presents.js';
 import { Rides } from './rides.js';
+import { circuitModel, surface as snowTop, PTS, START, LAPS } from './circuit.js';
+import { Race, ITEMS, TIERS, GRID, raceTime } from './race.js';
 import { Fishing } from './fishing.js';
 import { Playground } from './playground.js';
 import { signpost } from './signs.js';
@@ -40,10 +42,12 @@ const pool = Array.from({ length: cfg.q ? 4 : 2 }, () => { const l = new THREE.P
 
 // ---------- world ----------
 let L = buildLevel(); const S = buildScenery(scene, L, cfg.q); let movers = [...L.movers, ...S.movers]; for (const c of L.cols) c.level = true;
-const world = new World([...L.cols, ...S.cols, ...treeColliders(L.HT)], movers, ground, L.zones); world.iceGround = onIce;
+const circuit = circuitModel(S.mat); scene.add(circuit.group);
+const world = new World([...L.cols, ...S.cols, ...circuit.cols, ...treeColliders(L.HT)], movers, snowTop, L.zones); world.iceGround = onIce;
 const trails = new Trails(); scene.add(trails.o);
 const fx = new Particles(), flakes = snowfall(cfg.q === 2 ? 4500 : cfg.q ? 2600 : 1200); scene.add(fx.o, flakes);
-const presents = new Presents(scene, S.mat, S.homes), rides = new Rides(scene, S.mat, world, S.parking, L.HT);
+const presents = new Presents(scene, S.mat, S.homes), rides = new Rides(scene, S.mat, world, [...S.parking, ...GRID.map(([x, z, yaw], i) => [x, z, yaw, 'sled', ['#e2304a', '#2f7de0'][i]])], L.HT);
+rides.surface = snowTop; rides.list.slice(-GRID.length).forEach((v, i) => v.gp = i);
 const nc = o => ({ ...o, nc: 1 }), bk = new Kit(); bk.lod = .7; { const g = nc({ c: '#ffc23f', m: 1, r: .18, s: 0, e: .1 }); bk.sph(.3, g, [0, 0, 0]); bk.tor(.31, .035, g); bk.tor(.09, .03, g, [0, .36, 0], [Math.PI / 2, 0, 0]); bk.box([.06, .2, .1], nc({ c: '#4a2a10', s: 0 }), [0, -.22, .2], [.7, 0, 0]); for (const s of [-1, 1]) bk.sph(.12, nc({ c: '#d61f3a', r: .4, s: 0 }), [s * .13, .34, 0], [0, 0, s * .4], [1.2, .65, .4]); }
 const bellGeo = bk.geometry(), bellMat = surface(), bellsFor = n => { const m = new THREE.InstancedMesh(bellGeo, bellMat, n); m.frustumCulled = false; scene.add(m); return m; }; let bellM = bellsFor(L.bells.length), got = new Set();
 const ballK = new Kit(); ballK.sph(.16, nc({ c: '#ffffff', p: PAT.puff, r: .95 })); const ballM = new THREE.InstancedMesh(ballK.geometry(), S.mat, 48); ballM.frustumCulled = false; ballM.castShadow = true; scene.add(ballM); let balls = [];
@@ -100,17 +104,17 @@ async function start() {
     $('go').disabled = false;
   }
   scene.remove(hero.root); hero = new Character(cfg.char, cfg.accents[cfg.char]); scene.add(hero.root); line.forEach(c => c.root.visible = false);
-  G.st = 'play'; reset(); show('hud'); if (!TOUCH) lock(); $('mp').hidden = !net; roster(); setPause(false);
-  toast(net ? 'You are in the valley' : 'Climb the Everpine', hint('Drag left to move, right to look', 'WASD to move, Space to jump, Shift to run', 'Left stick moves, A jumps, RT runs, Start pauses'), 5200); if (net) toast('Waiting for friends', 'Anyone with the same password joins right here', 5200);
+  G.st = 'play'; reset(); show('hud'); if (!TOUCH) lock(); $('mp').hidden = !net; roster(); setPause(false); const sent = G.goTrack; if (sent) { G.goTrack = false; toTrack(); }
+  if (!sent) toast(net ? 'You are in the valley' : 'Climb the Everpine', hint('Drag left to move, right to look', 'WASD to move, Space to jump, Shift to run', 'Left stick moves, A jumps, RT runs, Start pauses'), 5200); if (net) toast('Waiting for friends', 'Anyone with the same password joins right here', 5200);
 }
 function reset() { endAct(false); balance.reset(); dismount(false); presents.reset(); for (const v of rides.list) if (!v.rider) rides.park(v); me.reset(L.start.clone(), L.startYaw); cv.yaw = L.startYaw; cv.pitch = .2; Object.assign(G, { run: 0, running: false, done: false, falls: 0, peak: me.pos.y, best: 0, check: 0, region: -1, from: -1, ease: 0, lookT: -9 }); got = new Set(); $('t-check').hidden = G.mode !== 'cozy'; cam.position.copy(me.pos).add(V(0, 3, 0)).addScaledVector(D, -7); cv.pos.copy(me.pos).add(V(0, 1.2, 0)); $('end').classList.remove('on'); hud(true); if (net) { net.update({ best: 0, done: 0, bells: 0 }); roster(); } }
 function quit() { $('end').classList.remove('on'); endAct(false); dismount(false); net?.leave(); net = null; for (const r of remotes.values()) dropRemote(r); remotes.clear(); G.st = 'title'; G.paused = false; line.forEach(c => c.root.visible = true); show('title'); document.exitPointerLock?.(); }
 function setPause(p) { G.paused = p; $('pause').classList.toggle('on', p); if (p) { document.exitPointerLock?.(); keys.clear(); inp.x = inp.z = 0; } $('p-room').hidden = !net; $('p-qr').hidden = !net; if (net && p) drawQr($('qr2')); $('p-reset').textContent = net ? 'Back to the start' : 'Restart the climb'; }
-function toLantern() { if (G.st !== 'play' || G.done) return; if (G.act?.board) { dropTo(rider.run); return; } if (G.mode !== 'cozy') { toast('Classic climb', 'No lanterns in this mode. Restart from the menu.'); return; } const c = L.checks[G.check]; endAct(false); dismount(false); fx.puff(me.pos, 18, 3); me.reset(c.pos.clone(), L.startYaw); const s = L.steps[Math.max(0, c.step)], d = V().setFromMatrixColumn(s.base, 0); cv.yaw = me.yaw = Math.atan2(d.x, d.z); G.peak = me.pos.y; fx.puff(me.pos, 18, 3); audio.play('check'); $('back').hidden = true; }
+function toLantern() { if (G.st !== 'play') return; if (G.ride?.gp !== undefined) { dismount(); return; } if (G.done) return; if (G.act?.board) { dropTo(rider.run); return; } if (G.mode !== 'cozy') { toast('Classic climb', 'No lanterns in this mode. Restart from the menu.'); return; } const c = L.checks[G.check]; endAct(false); dismount(false); fx.puff(me.pos, 18, 3); me.reset(c.pos.clone(), L.startYaw); const s = L.steps[Math.max(0, c.step)], d = V().setFromMatrixColumn(s.base, 0); cv.yaw = me.yaw = Math.atan2(d.x, d.z); G.peak = me.pos.y; fx.puff(me.pos, 18, 3); audio.play('check'); $('back').hidden = true; }
 function lock() { try { const p = canvas.requestPointerLock?.(); p?.catch?.(() => { }); } catch { /* drag to look instead */ } }
 
 // ---------- multiplayer ----------
-function freeRide(r) { if (r.ride) { if (r.ride.rider === r.id) { r.ride.rider = null; r.ride.vy = 0; r.ride.speed = 0; r.ride.roll = 0; r.ride.pos.y = ground(r.ride.pos.x, r.ride.pos.z); rides.place(r.ride); } r.ride = null; } }
+function freeRide(r) { if (r.ride) { if (r.ride.rider === r.id) { r.ride.rider = null; r.ride.vy = 0; r.ride.speed = 0; r.ride.roll = 0; r.ride.pos.y = ground(r.ride.pos.x, r.ride.pos.z); rides.place(r.ride); if (r.ride.gp !== undefined) rides.park(r.ride); } r.ride = null; } }
 function dropRemote(r) { r.deck && scene.remove(r.deck); r.bm?.parent && scene.remove(r.bm); freeRide(r); scene.remove(r.ch.root); r.tag.remove(); world.dyn = world.dyn.filter(c => c !== r.col); }
 const handlers = {
   peer(o, isNew) {
@@ -122,9 +126,12 @@ const handlers = {
   left(o) { const r = remotes.get(o.id); if (r) { dropRemote(r); remotes.delete(o.id); toast(`${o.name} left the valley`); roster(); } },
   state(o, f) { if (o.spec) return; const r = remotes.get(o.id); if (!r) return; const now = performance.now() / 1000; let dl = now - f[0]; if (r.dl === undefined || Math.abs(dl - r.dl) > 1) { r.dl = dl; r.buf.length = 0; } else r.dl += (dl - r.dl) * (dl < r.dl ? .2 : .02); r.buf.push(f); if (r.buf.length > 14) r.buf.shift(); },
   event(o, e) {
-    if (G.st === 'host') { if (e.k === 'fall') announceFall(o.name, clamp(Math.round(+e.d) || 0, 1, 400)); else if (e.k === 'race') setLevel(e.lv | 0); else if (e.k === 'done') toast(`${o.name} reached the star`, fmt(+e.t || 0), 6000, 'gold'); }
+    if (G.st === 'host') { if (e.k === 'gpf') toast(`${o.name} finished the Grand Prix`, raceTime(+e.t || 0), 6000, 'gold'); if (e.k === 'fall') announceFall(o.name, clamp(Math.round(+e.d) || 0, 1, 400)); else if (e.k === 'race') setLevel(e.lv | 0); else if (e.k === 'done') toast(`${o.name} reached the star`, fmt(+e.t || 0), 6000, 'gold'); }
     const r = remotes.get(o.id); if (!r) return; const nums = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
     if (e.k === 'throw' && nums(e.p) && nums(e.v)) { r.ch.play(4); balls.push({ p: V(...e.p), v: V(...e.v).clampLength(0, 40), l: 4, own: o.id }); }
+    else if (e.k === 'gp') { if (Number.isFinite(e.at)) gp.invited(e.at); }
+    else if (e.k === 'gpf') gp.friendFinished(+e.t || 0);
+    else if (e.k === 'gpz') gp.hit();
     else if (e.k === 'emote') r.ch.play(clamp(e.e | 0, 1, 3));
     else if (e.k === 'race' && G.st !== 'host') countdown(e.mode === 'classic' ? 'classic' : 'cozy', o.name, clamp((+e.at || 0) - net.clock(), 200, 5000), e.lv | 0);
     else if (e.k === 'drop' && nums(e.p) && nums(e.v)) spawnDrop(V(...e.p), V(...e.v).clampLength(0, 30), Math.abs(e.t | 0) % 14);
@@ -176,7 +183,7 @@ function burst(n) { for (let i = 0; i < n; i++) setTimeout(() => { const a = Mat
 function action() {
   if (G.st !== 'play' || G.paused || G.done) return null;
   if (G.act?.board) { if (rider.down > 0) return null; if (Math.hypot(rider.pos.x, rider.pos.z) < FOOT + 14) return { lift: true, label: 'Ride the chairlift up' }; return rider.grounded && rider.speed < 6 ? { off: true, label: 'Take the board off' } : null; }
-  if (G.act) return G.act.play || G.act.ball ? { off: true, label: 'Get off' } : null; if (G.ride) return G.ride.grounded || G.ride.type === 'sled' ? { ride: null, label: G.ride.type === 'sled' ? 'Hop off' : 'Climb out' } : null;
+  if (G.act) return G.act.play || G.act.ball ? { off: true, label: 'Get off' } : null; if (G.ride?.gp !== undefined) return raceAction(); if (G.ride) return G.ride.grounded || G.ride.type === 'sled' ? { ride: null, label: G.ride.type === 'sled' ? 'Hop off' : 'Climb out' } : null;
   if (!me.grounded) return null; let v = rides.free(me.pos);
   if (Math.hypot(stand.x - me.pos.x, stand.z - me.pos.z) < 2.8 && Math.abs(stand.y - me.pos.y) < 2) return { board: true, label: 'Go snowboarding' };
   // whichever is closer wins, so a present that lands beside a vehicle can still be opened
@@ -186,17 +193,19 @@ function action() {
 }
 function interact() {
   const a = action(); if (!a) return;
-  if (a.off) endAct(); else if (a.lift) liftUp(); else if (a.board) startBoard(); else if (a.fish || a.play) startAct(a); else if (a.present) { const [name, line] = presents.open(a.present); hero.play(3); audio.play('check'); audio.play('bell'); const q = a.present.pos.clone(); q.y += 1; fx.spark(q, 40, '#ffd36a', 4); fx.spark(q, 20, '#ff6a8a', 3); toast(name, line, 4200, 'gold'); hud(true); }
+  if (a.gp) { if (a.gp === 'item') gp.use(gp.me); else gp.start(); }
+  else if (a.off) endAct(); else if (a.lift) liftUp(); else if (a.board) startBoard(); else if (a.fish || a.play) startAct(a); else if (a.present) { const [name, line] = presents.open(a.present); hero.play(3); audio.play('check'); audio.play('bell'); const q = a.present.pos.clone(); q.y += 1; fx.spark(q, 40, '#ffd36a', 4); fx.spark(q, 20, '#ff6a8a', 3); toast(name, line, 4200, 'gold'); hud(true); }
   else if (a.ride) mount(a.ride); else dismount();
 }
-function mount(v) { G.ride = v; v.rider = 'me'; if (v.type !== 'sled') toast(v.type === 'plane' ? 'Christmas microlight' : 'Hot air balloon', hint('Jump goes up, Down goes down, the gift drops presents', `Space up, Shift down, ${v.type === 'plane' ? 'W faster, A and D turn' : 'WASD to drift'}, F drops a present`, 'Hold A to go up, RT to go down, X drops a present'), 5200); me.vel.set(0, 0, 0); me.mantle = null; me.on = null; me.events.length = 0; cv.yaw = v.yaw; G.lookT = -9; audio.play('bounce'); }
+function mount(v) { G.ride = v; v.rider = 'me'; if (v.type !== 'sled') toast(v.type === 'plane' ? 'Christmas microlight' : 'Hot air balloon', hint('Jump goes up, Down goes down, the gift drops presents', `Space up, Shift down, ${v.type === 'plane' ? 'W faster, A and D turn' : 'WASD to drift'}, F drops a present`, 'Hold A to go up, RT to go down, X drops a present'), 5200); me.vel.set(0, 0, 0); me.mantle = null; me.on = null; me.events.length = 0; cv.yaw = v.yaw; G.lookT = -9; audio.play('bounce'); if (v.gp !== undefined) { gp.enter(v); v.rider = 'me'; toast('Everpine Grand Prix', hint('Steer, hold Drift through corners, grab presents. Start when ready.', 'A D steer, hold Space to drift, E uses your item, R leaves', 'Steer, hold A to drift, LB uses your item, Y leaves'), 5600, 'gold'); } }
 function dismount(place = true) {
-  const v = G.ride; if (!v) return; G.ride = null; v.rider = null; v.speed = v.vx = v.vz = v.vy = 0; v.burn = false; v.pos.y = ground(v.pos.x, v.pos.z); v.grounded = true; v.roll = 0; rides.place(v); audio.engine(null); hero.root.rotation.x = 0;
-  if (!place) return; const rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw); let q = null;
+  const v = G.ride; if (!v) return; G.ride = null; v.rider = null; v.speed = v.vx = v.vz = v.vy = 0; v.burn = false; v.pos.y = snowTop(v.pos.x, v.pos.z); v.grounded = true; v.roll = 0; rides.place(v); audio.engine(null); hero.root.rotation.x = 0;
+  if (!place) { if (v.gp !== undefined) gp.leave(); return; } const rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw); let q = null;
   for (const s of v.type === 'sled' ? [1.3, -1.3, 2] : [2.6, -2.6, 3.4]) { const x = v.pos.x + rx * s, z = v.pos.z + rz * s, y = ground(x, z), l = world.near(x, y + .8, z, 1.5, []); if (world.dist(l, x, y + .8, z) > .38) { q = V(x, y + .05, z); break; } }
-  me.reset(q || v.pos.clone().setY(v.pos.y + 1.2), v.yaw); G.peak = me.pos.y;
+  me.reset(q || v.pos.clone().setY(v.pos.y + 1.2), v.yaw); G.peak = me.pos.y; if (v.gp !== undefined) gp.leave();
 }
 function rideUpdate(dt) {
+  if (G.ride.gp !== undefined) { raceRide(dt); return; }
   const v = G.ride, still = G.paused || G.race > performance.now(), raw = G.raw || { x: 0, y: 0 };
   const flying = v.type !== 'sled', up = !still && (keys.has('j') || touch.held || G.padA), down = !still && (inp.sprint && !touch.run || keys.has('s') || touch.boost);
   const ev = rides.drive(v, dt, { gas: still ? 0 : -raw.y, turn: still ? 0 : raw.x, boost: inp.sprint, jump: inp.jump, up, down }); inp.jump = false; v.burn = up;
@@ -204,10 +213,64 @@ function rideUpdate(dt) {
   me.pos.copy(v.pos); me.vel.set(v.vx, 0, v.vz); me.yaw = v.yaw; G.drop = Math.max(0, (G.drop || 0) - dt); me.grounded = true; me.on = null; me.inWind = false; G.peak = me.pos.y; G.from = -1;
   const sp = Math.abs(v.speed); audio.engine(v.type === 'balloon' ? (v.burn ? .15 : null) : v.type === 'plane' ? .35 + sp / 40 : Math.min(1, sp / 25));
   if (flying) { if (v.type === 'plane' && !v.grounded && Math.random() < dt * 30) fx.add(v.pos.x - Math.sin(v.yaw) * 2.4, v.pos.y + .9, v.pos.z - Math.cos(v.yaw) * 2.4, 0, -.2, 0, 1.6, .2, ['#ff6a6a', '#ffd36a', '#8fe0a8'][Math.floor(G.now * 8) % 3], { add: 1, k: 1.8, a: .8 }); }
-  if (!flying && v.grounded && sp > 4) for (const s of [-.45, .45]) if (Math.random() < dt * sp * 2) fx.add(v.pos.x - Math.sin(v.yaw) * 1.1 + Math.cos(v.yaw) * s, v.pos.y + .2, v.pos.z - Math.cos(v.yaw) * 1.1 - Math.sin(v.yaw) * s, -v.vx * .1, 1.2 + Math.random(), -v.vz * .1, .6, .35 + sp * .012, '#eef2ff', { grow: .9, a: .55, g: 4 });
-  if (!flying && v.grounded && sp > 1) for (const s of [-.6, .6]) { const cx = v.pos.x - Math.sin(v.yaw) * .7 + Math.cos(v.yaw) * s, cz = v.pos.z - Math.cos(v.yaw) * .7 - Math.sin(v.yaw) * s, ex = Math.cos(v.yaw) * .13, ez = -Math.sin(v.yaw) * .13; trails.mark('sled' + s, cx + ex, ground(cx + ex, cz + ez) + .07, cz + ez, cx - ex, ground(cx - ex, cz - ez) + .07, cz - ez); }
+  if (!flying) sledSnow(v, dt);
   if (G.now - G.lookT > 1 && sp > 2) { const d = v.yaw - cv.yaw; cv.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * damp(2.6, dt); cv.pitch += (.24 - cv.pitch) * damp(1.5, dt); }
 }
+function sledSnow(v, dt) {
+  const sp = Math.abs(v.speed); if (!v.grounded) return;
+  if (sp > 4) for (const s of [-.45, .45]) if (Math.random() < dt * sp * 2) fx.add(v.pos.x - Math.sin(v.yaw) * 1.1 + Math.cos(v.yaw) * s, v.pos.y + .2, v.pos.z - Math.cos(v.yaw) * 1.1 - Math.sin(v.yaw) * s, -v.vx * .1, 1.2 + Math.random(), -v.vz * .1, .6, .35 + sp * .012, '#eef2ff', { grow: .9, a: .55, g: 4 });
+  if (sp > 1) for (const s of [-.6, .6]) { const cx = v.pos.x - Math.sin(v.yaw) * .7 + Math.cos(v.yaw) * s, cz = v.pos.z - Math.cos(v.yaw) * .7 - Math.sin(v.yaw) * s, ex = Math.cos(v.yaw) * .13, ez = -Math.sin(v.yaw) * .13; trails.mark('sled' + s, cx + ex, snowTop(cx + ex, cz + ez) + .1, cz + ez, cx - ex, snowTop(cx - ex, cz - ez) + .1, cz - ez); }
+}
+
+// ---------- the Grand Prix ----------
+const gp = new Race({
+  rides, scene, mat: S.mat, fx, audio, trails, toast, boxes: circuit.boxes, remotes: () => remotes.values(), send: e => net?.event(e), clock: () => net ? net.clock() : performance.now(), shake: x => cv.shake = x,
+  count: (text, sound) => { const c = $('count'); c.textContent = text; if (sound) audio.play(sound); c.style.animation = 'none'; c.offsetWidth; c.style.animation = ''; if (sound === 'go') setTimeout(() => c.textContent = '', 900); },
+});
+// someone has to be on the computer's sled
+const rusty = new Character('tinsel', 3); rusty.root.visible = false; rusty.root.rotation.order = 'YXZ'; scene.add(rusty.root);
+function rustyUpdate(dt) {
+  const v = gp.cpu?.v; rusty.root.visible = !!v; if (!v) return;
+  seat(rusty.root, v); rusty.update(dt, { ride: true, speed: 0, grounded: true, vy: 0, yaw: v.mesh.rotation.y }); rusty.root.rotation.y = v.mesh.rotation.y;
+}
+function raceAction() {
+  if (gp.phase === 'grid') { const f = gp.friend(); return { gp: 'start', label: f ? `Race ${f.o?.name || 'your friend'}` : 'Race Rusty the elf' }; }
+  if (gp.phase === 'done') return { gp: 'start', label: 'Race again' };
+  return gp.phase === 'run' && gp.me.item ? { gp: 'item', label: `Use ${ITEMS[gp.me.item][1]}` } : null;
+}
+function raceRide(dt) {
+  const v = G.ride, raw = G.raw || { x: 0, y: 0 }, held = !G.paused && (keys.has('j') || !!touch.held || !!G.padA); inp.jump = false; gp.inputHeld = held;
+  if (G.paused && !net) return;
+  const ev = gp.drive(dt, { turn: G.paused ? 0 : gp.auto ?? raw.x, brake: !G.paused && raw.y > .6, hold: held });
+  for (const e of ev) { if (e === 'jump') audio.play('jump'); else if (e === 'land') { const trick = gp.me.trick; gp.me.trick = false; if (trick) { gp.me.boost = Math.max(gp.me.boost, .9); audio.play('trick'); } audio.play('land', 1); fx.puff(v.pos, 22, 4, .5, '#ffffff', 2); cv.shake = .3; } else if ((e === 'bump' || e === 'hit') && G.now - (G.bt || 0) > .5) { G.bt = G.now; audio.play(e === 'hit' ? 'hit' : 'hard'); cv.shake = .25; } }
+  me.pos.copy(v.pos); me.vel.set(v.vx, 0, v.vz); me.yaw = v.yaw; me.grounded = true; me.on = null; me.inWind = false; G.peak = me.pos.y; G.from = -1;
+  const sp = Math.hypot(v.vx, v.vz); audio.engine(Math.min(1, sp / 27)); sledSnow(v, dt);
+  // the camera sits behind the direction of travel, so a drift swings the sled across the screen
+  if (G.now - G.lookT > .8) { const to = sp > 4 && gp.me.stun <= 0 ? v.yaw + Math.atan2(Math.sin(Math.atan2(v.vx, v.vz) - v.yaw), Math.cos(Math.atan2(v.vx, v.vz) - v.yaw)) * .6 : sp > 4 ? Math.atan2(v.vx, v.vz) : v.yaw, d = to - cv.yaw; cv.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * damp(5, dt); cv.pitch += (.25 - cv.pitch) * damp(2.5, dt); }
+}
+// off to the start line, from anywhere
+function toTrack() {
+  if (G.st !== 'play') return; const v = rides.list.find(v => v.gp !== undefined && !v.rider) || (G.ride?.gp !== undefined ? G.ride : null);
+  if (!v) { toast('Race sleds are both taken', 'Wait for one to come free'); return; }
+  if (G.ride === v) return; endAct(false); dismount(false); rides.park(v); me.reset(v.pos.clone().setY(v.pos.y + .2), v.yaw); G.peak = me.pos.y; mount(v); cv.pos.copy(v.pos).y += 1.25; cv.pitch = .25; cam.position.copy(cv.pos);
+}
+const gpMap = $('gp-map').getContext('2d'), mapAt = (() => { const xs = PTS.map(p => p.x), zs = PTS.map(p => p.z), mx = (Math.min(...xs) + Math.max(...xs)) / 2, mz = (Math.min(...zs) + Math.max(...zs)) / 2, k = 170 / Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)); return (x, z) => [100 - (x - mx) * k, 100 - (z - mz) * k]; })();
+let gpShown = false;
+function raceHud() {
+  const show = gp.phase !== 'off' && G.st === 'play';
+  if (show !== gpShown) { gpShown = show; $('gp').classList.toggle('on', show); $('hud').classList.toggle('gp', show); document.body.classList.toggle('gp', show); if (!show) { G.hintKey = null; G.fovKick = 0; $('t-jump').textContent = 'Jump'; } }
+  if (!show) return; const m = gp.me, n = gp.place;
+  $('back').hidden = false; if ($('back').textContent[0] !== 'L') $('back').textContent = `Leave race (${hint('R', 'R', 'Y')})`; $('t-jump').textContent = 'Drift'; $('t-check').hidden = false;
+  $('gp-place').textContent = gp.phase === 'grid' ? 'Ready' : gp.rival ? ['1st', '2nd'][n - 1] : 'Solo'; $('gp-lap').textContent = `Lap ${Math.min(m.lap, LAPS)}/${LAPS}`; $('gp-time').textContent = raceTime(m.done || (gp.phase === 'run' ? gp.t : 0));
+  $('gp-best').textContent = gp.record.lap ? `Best lap ${raceTime(gp.record.lap)}` : '';
+  const it = m.item ? ITEMS[m.item] : null; $('gp-item').classList.toggle('full', !!it); if ($('gp-icon').textContent !== (it?.[0] || '')) $('gp-icon').textContent = it?.[0] || '';
+  const tier = TIERS.find(t => m.charge >= t[0]); $('gp-charge').style.opacity = m.drift ? 1 : 0; $('gp-charge').firstChild.style.cssText = `width:${Math.min(100, m.charge / TIERS[0][0] * 100)}%;background:${tier[2]}`;
+  const g = gpMap; g.clearRect(0, 0, 200, 200); g.lineJoin = g.lineCap = 'round'; g.beginPath(); PTS.forEach((p, i) => i ? g.lineTo(...mapAt(p.x, p.z)) : g.moveTo(...mapAt(p.x, p.z))); g.closePath(); g.strokeStyle = '#1b1240aa'; g.lineWidth = 17; g.stroke(); g.strokeStyle = '#fff6e6'; g.lineWidth = 7; g.stroke();
+  const dot = (p, c, r) => { g.beginPath(); g.arc(...mapAt(p.x, p.z), r, 0, Math.PI * 2); g.fillStyle = c; g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); };
+  dot(PTS[START], "#14101a", 5);
+  const r = gp.rival, rp = r?.remote ? r.remote.pos : r?.v?.pos; if (rp) dot(rp, r.remote ? '#c98bff' : '#4fbf7a', 8); dot(m.v.pos, m.v.gp ? '#2f7de0' : '#e2304a', 10);
+}
+
 function dropPresent() {
   const v = G.ride; if (G.st !== 'play' || G.paused || !v || v.type === 'sled' || v.grounded || G.drop > 0) return; G.drop = .6;
   const p = v.pos.clone().add(V(0, -.9, 0)), vel = V(Math.sin(v.yaw) * v.speed, -1, Math.cos(v.yaw) * v.speed), toy = Math.floor(Math.random() * 14);
@@ -262,7 +325,7 @@ function trick(text) { const el = $('bd-trick'); el.textContent = text; el.class
 const fishing = new Fishing(scene, S.mat), park = new Playground(scene, S.mat, S.playground);
 { // fingerposts by the start so both are easy to find
   const post = (f, s, text, to) => { const p = L.start.clone().addScaledVector(D, f).addScaledVector(Q, s); p.y = ground(p.x, p.z); scene.add(signpost(p, Math.atan2(to.x - p.x, to.z - p.z), text, S.mat)); };
-  post(8, -5, 'PLAYGROUND', park.at(0, 0)); post(8, 6, 'ICE FISHING', fishing.holes[1].seat);
+  post(8, -5, 'PLAYGROUND', park.at(0, 0)); post(8, 6, 'ICE FISHING', fishing.holes[1].seat); post(-4, 7, 'RACE TRACK', { x: GRID[0][0], z: GRID[0][1] });
 }
 const fbtn = { down: false, was: false };
 const balance = new Balance(scene, S.mat, world, park.at(0, 13));
@@ -339,12 +402,12 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE' && G.act?.fish) { if (!e.repeat) endAct(); e.preventDefault(); return; }
   if (e.code === 'KeyE' && action()) { if (!e.repeat) interact(); e.preventDefault(); return; }
   if (K[e.code]) { if (K[e.code] === 'j' && !e.repeat) inp.jump = true; keys.add(K[e.code]); e.preventDefault(); return; } if (e.repeat) return;
-  if (e.code === 'KeyR') toLantern(); else if (e.code === 'KeyF') { if (G.ride && G.ride.type !== 'sled') dropPresent(); else throwBall(); } else if (e.code === 'KeyG') race(); else if (/^Digit[123]$/.test(e.code)) emote(+e.code[5]);
+  if (e.code === 'KeyR') toLantern(); else if (e.code === 'KeyF') { if (G.ride?.gp !== undefined) gp.use(gp.me); else if (G.ride && G.ride.type !== 'sled') dropPresent(); else throwBall(); } else if (e.code === 'KeyG') race(); else if (/^Digit[123]$/.test(e.code)) emote(+e.code[5]);
 });
 addEventListener('keyup', e => { if (K[e.code]) keys.delete(K[e.code]); }); addEventListener('blur', () => keys.clear());
 document.addEventListener('pointerlockchange', () => { const l = document.pointerLockElement === canvas; if (locked && !l && G.st === 'play' && !G.paused && !G.act?.fish && !$('end').classList.contains('on')) setPause(true); locked = l; });
 let drag = null; const look = (dx, dy, k = 1) => { if (Math.abs(dx) + Math.abs(dy) > 1) G.lookT = G.now; cv.yaw -= dx * .0024 * cfg.sens * k; cv.pitch = clamp(cv.pitch + dy * .0021 * cfg.sens * k, -1.05, 1.35); };
-canvas.addEventListener('mousedown', e => { if (G.st === 'select') { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); let b = -1, bd = .8; line.forEach((c, i) => { const d = r.ray.distanceToPoint(c.root.position.clone().add(V(0, .7, 0))); if (d < bd) { bd = d; b = i; } }); if (b >= 0) pick(b); return; } if (TOUCH || G.st !== 'play' || G.act) return; if (!locked) { lock(); drag = [e.clientX, e.clientY]; } else if (G.ride && G.ride.type !== 'sled') dropPresent(); else throwBall(); });
+canvas.addEventListener('mousedown', e => { if (G.st === 'select') { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); let b = -1, bd = .8; line.forEach((c, i) => { const d = r.ray.distanceToPoint(c.root.position.clone().add(V(0, .7, 0))); if (d < bd) { bd = d; b = i; } }); if (b >= 0) pick(b); return; } if (TOUCH || G.st !== 'play' || G.act) return; if (!locked) { lock(); drag = [e.clientX, e.clientY]; } else if (G.ride?.gp !== undefined) gp.use(gp.me); else if (G.ride && G.ride.type !== 'sled') dropPresent(); else throwBall(); });
 addEventListener('mouseup', () => drag = null); addEventListener('mousemove', e => { if (G.st !== 'play' || G.paused) return; if (locked) look(clamp(e.movementX, -200, 200), clamp(e.movementY, -200, 200)); else if (drag) { look((e.clientX - drag[0]) * 1.8, (e.clientY - drag[1]) * 1.8); drag = [e.clientX, e.clientY]; } });
 addEventListener('wheel', e => { if (G.st === 'play' && !G.paused) cv.dist = clamp(cv.dist * (1 + Math.sign(e.deltaY) * .09), 3, 12); }, { passive: true });
 let lt = null; canvas.addEventListener('touchstart', e => { if (G.st === 'select') return; e.preventDefault(); for (const t of e.changedTouches) if (t.clientX < innerWidth * .45 && touch.id === null) { touch = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: 0, y: 0 }; const j = $('stick'); j.style.left = t.clientX + 'px'; j.style.top = t.clientY + 'px'; j.classList.add('on'); } else lt = { id: t.identifier, x: t.clientX, y: t.clientY }; }, { passive: false });
@@ -359,7 +422,7 @@ let pad = {}; function gamepad(dt) {
   G.padA = b(0);
   if (G.st === 'play') {
     look(dz(g.axes[2]) * 1300 * dt, dz(g.axes[3]) * 900 * dt);
-    on(0, () => inp.jump = true); on(1, () => { if (G.act?.fish) endAct(); }); on(2, () => G.ride && G.ride.type !== 'sled' ? dropPresent() : throwBall()); on(3, toLantern); on(4, () => G.act?.fish ? endAct() : interact()); on(8, race); on(9, () => setPause(true)); on(12, () => emote(1)); on(13, () => emote(2)); on(15, () => emote(3));
+    on(0, () => inp.jump = true); on(1, () => { if (G.act?.fish) endAct(); }); on(2, () => G.ride?.gp !== undefined ? gp.use(gp.me) : G.ride && G.ride.type !== 'sled' ? dropPresent() : throwBall()); on(3, toLantern); on(4, () => G.act?.fish ? endAct() : interact()); on(8, race); on(9, () => setPause(true)); on(12, () => emote(1)); on(13, () => emote(2)); on(15, () => emote(3));
   }
   return { x: dz(g.axes[0]), y: dz(g.axes[1]), held: b(0), run: b(7) || b(1) || b(10) };
 }
@@ -437,7 +500,7 @@ function playUpdate(dt, t) {
   let up = 0, most = 0; if (!indoors) for (const u of [0, .25, .5, .75, 1]) { const h = world.ray(near, cv.pos, aim(Math.min(1.35, pitch + u)), dist, .22); if (h > most + .1) { most = h; up = u; } if (h >= need) break; }
   G.peek = (G.peek ?? 0) + (up - (G.peek ?? 0)) * damp(up > (G.peek ?? 0) ? 9 : 2.5, dt);
   const hit = Math.max(need, world.ray(near, cv.pos, aim(Math.min(1.35, pitch + G.peek)), dist, .22)); cv.d += (hit - cv.d) * (hit < cv.d ? damp(26, dt) : damp(4, dt));
-  cam.position.copy(cv.pos).addScaledVector(dir, cv.d); cv.shake *= Math.exp(-6 * dt); cam.position.y += Math.sin(G.now * 60) * cv.shake * .16; if (hill) cam.position.y = Math.max(cam.position.y, snowAt(cam.position.x, cam.position.z) + 1.1); cam.lookAt(cv.pos.x, cv.pos.y + .25, cv.pos.z); const fall = clamp((-me.vel.y - 15) / 30, 0, 1); cv.fov += ((58 + (inp.sprint && sp > 6 ? 5 : 0) + fall * 16) - cv.fov) * damp(5, dt); post.fin.uniforms.uSpeed.value = fall; audio.wind(Math.hypot(me.vel.x, me.vel.y, me.vel.z) * (G.act?.board ? .9 : me.grounded ? .3 : 1), clamp(a / 240, 0, 1)); hero.root.visible = cv.d > 1.3; hud();
+  cam.position.copy(cv.pos).addScaledVector(dir, cv.d); cv.shake *= Math.exp(-6 * dt); cam.position.y += Math.sin(G.now * 60) * cv.shake * .16; if (hill) cam.position.y = Math.max(cam.position.y, snowAt(cam.position.x, cam.position.z) + 1.1); cam.lookAt(cv.pos.x, cv.pos.y + .25, cv.pos.z); const fall = clamp((-me.vel.y - 15) / 30, 0, 1); cv.fov += ((58 + (gp.me?.boost > 0 ? 12 : inp.sprint && sp > 6 && !gp.me ? 5 : 0) + fall * 16) - cv.fov) * damp(5, dt); post.fin.uniforms.uSpeed.value = fall; audio.wind(Math.hypot(me.vel.x, me.vel.y, me.vel.z) * (G.act?.board ? .9 : me.grounded ? .3 : 1), clamp(a / 240, 0, 1)); hero.root.visible = cv.d > 1.3; hud();
   void y0;
 }
 // sit the climber on the saddle
@@ -517,7 +580,7 @@ function step(dt) {
   // in a friends game the music comes from the big screen alone
   const hush = G.st !== 'host' && (!!net || G.st === 'select' && G.multi); audio.hush(hush); $('musnote').hidden = !hush;
   if (G.st === 'play') playUpdate(dt, t); else if (G.st === 'host') hostCam(dt); else { menuCam(dt, G.now); }
-  remoteUpdate(dt); ballsUpdate(dt); presents.update(dt); rides.animate(dt); park.update(dt); flakes.visible = !insideHome(S.homes, cam.position, -.3); for (const m of movers) if (m.mesh) { m.mesh.matrix.copy(m.mat); m.mesh.matrixWorldNeedsUpdate = true; } S.update.forEach(f => f(G.now));
+  remoteUpdate(dt); if (G.st === 'play') gp.update(dt, G.paused && !net); raceHud(); rustyUpdate(dt); circuit.animate(G.now); ballsUpdate(dt); presents.update(dt); rides.animate(dt); park.update(dt); flakes.visible = !insideHome(S.homes, cam.position, -.3); for (const m of movers) if (m.mesh) { m.mesh.matrix.copy(m.mat); m.mesh.matrixWorldNeedsUpdate = true; } S.update.forEach(f => f(G.now));
   L.bells.forEach((b, i) => { const g = got.has(i); tm.makeRotationY(G.now * 1.8 + i).setPosition(b.x, b.y + Math.sin(G.now * 2.2 + i) * .1, b.z); if (g) tm.scale(tmp.set(0, 0, 0)); bellM.setMatrixAt(i, tm); }); bellM.instanceMatrix.needsUpdate = true;
   if (Math.random() < dt * 9) { const c = S.chimneys[Math.floor(Math.random() * S.chimneys.length)]; if (c.distanceTo(cam.position) < 160) fx.add(c.x, c.y, c.z, .5, 1.5, .2, 5, .8, '#cfc6dd', { grow: 1.6, a: .28, drag: .1 }); }
   if (Math.random() < dt * 8) { const f = L.fires[Math.floor(Math.random() * L.fires.length)]; if (f.distanceTo(cam.position) < 40) fx.add(f.x, f.y, f.z, (Math.random() - .5) * .6, 1.6, (Math.random() - .5) * .6, 1.2, .07, '#ff9a3a', { add: 1, k: 2.5, a: 1 }); }
@@ -539,7 +602,7 @@ const on = (id, f) => $(id).addEventListener('click', f);
 const openHostForm = () => { G.st = 'hostin'; show('hostin'); $('hmsg').textContent = available() ? '' : $('offline').textContent; if (!TOUCH && menus.mode !== 'pad') $('hpw').focus(); audio.start(); audio.play('ui'); };
 // a phone joins as a climber; a bigger screen becomes the view of everyone's climb
 const friends = () => TOUCH ? toSelect(true) : openHostForm();
-on('h-join', () => toSelect(true)); on('h-back', () => { G.st = 'title'; show('title'); }); $('hostform').addEventListener('submit', e => { e.preventDefault(); openHost(); }); on('h-quit', quit); on('b-solo', () => toSelect(false)); on('b-friends', friends); on('b-set', () => { $('settings').classList.add('on'); audio.start(); }); on('p-set', () => $('settings').classList.add('on')); on('s-close', () => $('settings').classList.remove('on'));
+on('h-join', () => toSelect(true)); on('h-back', () => { G.st = 'title'; show('title'); }); $('hostform').addEventListener('submit', e => { e.preventDefault(); openHost(); }); on('h-quit', quit); on('b-solo', () => { G.goTrack = false; toSelect(false); }); on('b-gp', () => { G.goTrack = true; toSelect(false); $('go').textContent = 'Go to the track'; }); on('p-track', () => { setPause(false); toTrack(); if (!TOUCH) lock(); }); on('b-friends', friends); on('b-set', () => { $('settings').classList.add('on'); audio.start(); }); on('p-set', () => $('settings').classList.add('on')); on('s-close', () => $('settings').classList.remove('on'));
 on('prev', () => pick(sel - 1)); on('next', () => pick(sel + 1)); on('s-back', () => { G.st = 'title'; show('title'); }); $('panel').addEventListener('submit', e => { e.preventDefault(); start(); }); on('m-cozy', () => setMode('cozy')); for (const n of [1, 2, 3]) on('m-l' + n, () => { setLevel(n); cfg.level = n; save(); audio.play('ui'); }); on('e-next', () => { setLevel(G.level + 1); cfg.level = G.level; save(); reset(); toast(`Level ${G.level}: ${LEVELS[G.level - 1].name}`, LEVELS[G.level - 1].blurb, 5200); if (!TOUCH) lock(); }); on('m-classic', () => setMode('classic'));
 on('p-go', () => { setPause(false); if (!TOUCH) lock(); }); on('p-reset', () => { setPause(false); reset(); if (!TOUCH) lock(); }); on('p-quit', () => { setPause(false); quit(); }); on('back', toLantern); on('b-race', race); on('p-race', race); on('e-race', race); on('e-stay', () => { $('end').classList.remove('on'); if (!TOUCH) lock(); }); on('e-again', () => { reset(); if (!TOUCH) lock(); }); on('e-quit', quit);
 on('e-emote', () => emote(2)); $('name').value = cfg.name; for (const [id, k] of [['r-music', 'music'], ['r-vol', 'vol'], ['r-sens', 'sens']]) { $(id).value = cfg[k]; $(id).addEventListener('input', () => { cfg[k] = +$(id).value; save(); audio.set(cfg.vol, cfg.music); }); }
@@ -561,7 +624,7 @@ function restore(d) {
   addEventListener('pointerdown', () => audio.start(), { once: true }); addEventListener('keydown', () => audio.start(), { once: true });
 }
 window.claude?.hot?.snapshot?.(snap);
-window.__ground = ground; window.__game = { line, rider, startBoard, liftUp, action, stand, audio, setLevel, get level() { return G.level; }, menus, balance, mountBall, fishing, park, startAct, endAct, dropPresent, D, presents, rides, S, interact, snap, restore, G, me, get L() { return L; }, cv, world, cam, step, remotes, inp, reset, start, toSelect, cfg, renderer, post, get net() { return net; }, get hero() { return hero; }, render: () => post.render(.016) };
+window.__ground = ground; window.__game = { line, rider, startBoard, liftUp, action, stand, audio, setLevel, get level() { return G.level; }, menus, balance, mountBall, fishing, park, startAct, endAct, dropPresent, D, presents, rides, gp, toTrack, circuit, PTS, S, interact, snap, restore, G, me, get L() { return L; }, cv, world, cam, step, remotes, inp, reset, start, toSelect, cfg, renderer, post, get net() { return net; }, get hero() { return hero; }, render: () => post.render(.016) };
 setTimeout(() => { step(.016); try { renderer.compile(scene, cam); } catch { /* compiled on first draw */ } post.render(.016); $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 900); if (!params.has('manual')) requestAnimationFrame(t => { last = t; frame(t); }); document.body.dataset.ready = 1; if (window.claude?.hot?.ready) window.claude.hot.ready(restore); else restore(window.claude?.hot?.data);
   if (params.has('join') && G.st === 'title') toSelect(true); // the QR code leads straight to joining
 }, 60);

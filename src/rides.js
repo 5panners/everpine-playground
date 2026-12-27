@@ -22,10 +22,10 @@ const STEEP = 1.2; // rise over run, about 50 degrees: every snowboard run is dr
 const COLORS = [C.red, C.green, C.blue, C.orange, C.lilac, C.teal, C.pink];
 export class Rides {
   constructor(scene, mat, world, spots, HT) {
-    this.world = world; this.near = []; this.keepOut = y => treeR(y, HT) * .95;
-    this.list = spots.map(([x, z, yaw, type = 'sled'], i) => {
+    this.world = world; this.near = []; this.surface = ground; this.keepOut = y => treeR(y, HT) * .95;
+    this.list = spots.map(([x, z, yaw, type = 'sled', color], i) => {
       const part = type === 'plane' ? planeModel() : type === 'balloon' ? balloonModel() : null;
-      const mesh = new THREE.Mesh(part ? part.body : sledModel(COLORS[i % COLORS.length]), mat); mesh.castShadow = mesh.receiveShadow = true; mesh.rotation.order = 'YXZ'; scene.add(mesh);
+      const mesh = new THREE.Mesh(part ? part.body : sledModel(color || COLORS[i % COLORS.length]), mat); mesh.castShadow = mesh.receiveShadow = true; mesh.rotation.order = 'YXZ'; scene.add(mesh);
       const v = { i, type, mesh, home: [x, z, yaw], rider: null, pos: new THREE.Vector3() };
       if (type === 'plane') { v.prop = new THREE.Mesh(part.prop, mat); v.prop.position.set(0, 1.05, -1.18); mesh.add(v.prop); }
       if (type === 'balloon') { v.flame = new THREE.Mesh(part.flame, mat); v.flame.position.set(0, 3.2, 0); mesh.add(v.flame); v.flame.scale.setScalar(.45); }
@@ -36,20 +36,22 @@ export class Rides {
   free(p) { const d = v => Math.hypot(v.pos.x - p.x, v.pos.z - p.z); return this.list.filter(v => !v.rider && Math.abs(v.pos.y - p.y) < 1.6 && d(v) < (v.type === 'sled' ? 2.3 : 3.2)).sort((a, b) => d(a) - d(b))[0]; }
   place(v) {
     if (v.type !== 'sled') { v.mesh.position.copy(v.pos); v.mesh.rotation.set(v.type === 'plane' ? -(v.vy || 0) * .035 : 0, v.yaw, v.roll || 0); return; }
-    const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), slope = Math.atan2(ground(v.pos.x + fx * .9, v.pos.z + fz * .9) - ground(v.pos.x - fx * .9, v.pos.z - fz * .9), 1.8);
+    const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), slope = Math.atan2(this.surface(v.pos.x + fx * .9, v.pos.z + fz * .9) - this.surface(v.pos.x - fx * .9, v.pos.z - fz * .9), 1.8);
     v.pitch += ((v.grounded ? -slope : Math.max(-.4, Math.min(.4, -v.vy * .03))) - v.pitch) * .25;
     v.mesh.position.copy(v.pos); v.mesh.rotation.set(v.pitch, v.yaw, v.roll);
   }
   // c: {gas, turn, boost, jump}
   drive(v, dt, c) {
     if (v.type !== 'sled') { const e = fly(v, dt, c, this.world, this.keepOut, this.near); this.place(v); return e; }
-    const ev = [], p = v.pos, ice = v.grounded && onIce(p.x, p.z), top = c.boost ? 25 : 16;
+    const ev = [], p = v.pos, ice = v.grounded && onIce(p.x, p.z), top = c.top ?? (c.boost ? 25 : 16); // the race sets its own limits
     if (v.grounded) {
-      if (c.gas > .1) v.speed += (v.speed < 0 ? 30 : c.boost ? 20 : 13) * dt * c.gas; else if (c.gas < -.1) v.speed += (v.speed > 0 ? 28 : 8) * dt * c.gas; else v.speed -= v.speed * Math.min(1, dt * (ice ? .2 : .9));
+      const was = v.speed;
+      if (c.gas > .1) v.speed += (v.speed < 0 ? 30 : c.boost ? (c.race ? 34 : 20) : 13) * dt * c.gas; else if (c.gas < -.1) v.speed += (v.speed > 0 ? 28 : 8) * dt * c.gas; else v.speed -= v.speed * Math.min(1, dt * (ice ? .2 : .9));
+      if (c.race && c.gas > 0) v.speed = Math.min(v.speed, Math.max(was, top)); // racers hold their top speed exactly
       v.speed -= v.speed > top ? (v.speed - top) * Math.min(1, dt * 2) : 0; v.speed = Math.max(-6, v.speed);
     }
-    v.yaw -= c.turn * 1.9 * dt * Math.max(-1, Math.min(1, v.speed / 5)) * (v.grounded ? 1 : .5);
-    const grip = Math.min(1, dt * (!v.grounded ? .3 : ice ? 1.2 : 7)); v.vx += (Math.sin(v.yaw) * v.speed - v.vx) * grip; v.vz += (Math.cos(v.yaw) * v.speed - v.vz) * grip;
+    v.yaw -= c.turn * (c.rate ?? 1.9) * dt * Math.max(-1, Math.min(1, v.speed / 5)) * (v.grounded ? 1 : .5);
+    const grip = Math.min(1, dt * (!v.grounded ? .3 : ice ? 1.2 : c.grip ?? 7)); v.vx += (Math.sin(v.yaw) * v.speed - v.vx) * grip; v.vz += (Math.cos(v.yaw) * v.speed - v.vz) * grip;
     // anywhere you like, short of driving up a cliff
     const sp = Math.hypot(v.vx, v.vz);
     if (v.grounded && sp > .3) { const ux = v.vx / sp, uz = v.vz / sp; if (ground(p.x + ux * 3, p.z + uz * 3) - ground(p.x - ux * 3, p.z - uz * 3) > 6 * STEEP) { p.x -= ux * .25; p.z -= uz * .25; v.vx = v.vz = v.speed = 0; ev.push('bump'); } }
@@ -63,11 +65,11 @@ export class Rides {
       this.bump(v, nx, nz, R - d, ev);
     }
     for (const q of this.list) if (q !== v) { const dx = p.x - q.pos.x, dz = p.z - q.pos.z, d = Math.hypot(dx, dz); if (d < 1.7 && d > .01 && Math.abs(p.y - q.pos.y) < 1) this.bump(v, dx / d, dz / d, 1.7 - d, ev); }
-    const gy = ground(p.x, p.z), rate = Math.max(-20, Math.min(12, (gy - v.gy) / dt)); v.gy = gy;
+    const gy = this.surface(p.x, p.z), rate = Math.max(-20, Math.min(12, (gy - v.gy) / dt)); v.gy = gy;
     v.vy -= 22 * dt; const ny = p.y + v.vy * dt;
     if (ny <= gy + .02 || (v.grounded && ny - gy < .12)) { if (!v.grounded && v.vy < -7) ev.push('land'); p.y = gy; v.vy = rate; v.grounded = true; }
     else { p.y = ny; v.grounded = false; }
-    if (c.jump && v.grounded) { v.vy = Math.max(0, rate) + 7.5; p.y += .15; v.grounded = false; ev.push('jump'); }
+    if (c.jump && v.grounded) { v.vy = Math.max(0, rate) + (c.hop ?? 7.5); p.y += .15; v.grounded = false; ev.push('jump'); }
     v.roll += (c.turn * Math.min(1, Math.abs(v.speed) / 14) * .22 - v.roll) * Math.min(1, dt * 6);
     this.place(v); return ev;
   }

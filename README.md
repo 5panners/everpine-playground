@@ -61,10 +61,11 @@ Level 1's route is `REGIONS` in `src/level.js`; levels 2 and 3 are in `src/level
 
 ## Village and snowmobiles
 - Every house at ground level is open. Walk in and press **E** (tap the button on a phone, LB on a gamepad) to unwrap its present.
-- Snowmobiles: **E** to hop on or off, WASD to drive, Shift to boost, Space to hop. Four are parked by the start.
+- Snowmobiles: **E** to hop on or off, WASD to drive, Shift to boost, Space to hop. Two are parked by the start for roaming; two more wait on the race grid behind the tree.
 - Friends see each other riding. Each player has their own presents to unwrap.
 
 ## Everything else to play
+- **Snowmobile Grand Prix:** a four-lap circuit behind the tree, from the title screen, the pause menu, or by riding over. Steer, hold Jump through a corner to drift and let go for a boost, hit the boost pads and jumps, and drive through presents for a rocket, snowball or star. Alone you race Rusty the elf; with a friend on the other race sled, one press starts you both.
 - **Microlight and balloon:** E to board, Space up, Shift down, F drops a present you can unwrap on foot.
 - **Ice fishing:** follow the signpost to the frozen lake. Hold to reel, let go when the fish pulls.
 - **Playground:** swings, slide, seesaw and roundabout, by the other signpost.
