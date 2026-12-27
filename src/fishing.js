@@ -20,7 +20,7 @@ function fishModel(a, b) { const k = new Kit(); k.sph(.3, o(a, .25, .35), [0, 0,
 function oddModel(i, a) { const k = new Kit(); if (i === 4) { k.box([.34, .46, .18], { c: a, c2: '#ffffff', p: PAT.knit, k: 2.4, r: .95, s: 0, nc: 1 }); k.sph(.11, o(a, .95), [.2, .02, 0]); k.box([.38, .12, .22], o('#ffffff', .95), [0, -.27, 0]); } else { k.cyl(.3, .26, o(a, .8)); k.cyl(.31, .05, o('#fff3e0', .6), [0, .15, 0]); for (let j = 0; j < 6; j++) k.sph(.05, o(j % 2 ? C.red : C.green, .3), [Math.sin(j) * .18, .2, Math.cos(j) * .18]); } return k.geometry(); }
 
 export class Fishing {
-  constructor(scene, mat) {
+  constructor(scene, mat, opts = {}) {
     this.mat = mat; this.models = new Map(); this.total = 0; this.best = null;
     // holes sit on the side of the lake that faces the village
     const to = Math.atan2(-LAKE.z, -LAKE.x), k = new Kit(), lights = [];
@@ -33,7 +33,7 @@ export class Fishing {
       const lx = x + f[1] * 1.3, lz = z - f[0] * 1.3; k.cyl(.05, 1.7, o('#2b2f45', .4, .5), [lx, y + .85, lz]); k.sph(.14, o('#ffd27a', .3, 0, 1), [lx, y + 1.8, lz]); lights.push({ p: new THREE.Vector3(lx, y + 1.8, lz), c: new THREE.Color('#ffb45a'), s: 1.4 });
       return { seat: new THREE.Vector3(x, y, z), water: new THREE.Vector3(hx, y + .06, hz), yaw };
     });
-    const still = new THREE.Mesh(k.geometry(), mat); still.castShadow = still.receiveShadow = true; scene.add(still, glows(lights));
+    if (opts.still !== false) { const still = new THREE.Mesh(k.geometry(), mat); still.castShadow = still.receiveShadow = true; scene.add(still, glows(lights)); }
     const rk = new Kit(); rk.cyl(.035, 1.8, o('#6d422b', .6), [0, .9, 0]); rk.cyl(.1, .09, o('#c9d2ea', .3, .9), [0, .3, .06], [PI / 2, 0, 0]);
     this.rod = new THREE.Mesh(rk.geometry(), mat); this.rod.rotation.order = 'YXZ';
     const bk = new Kit(); bk.sph(.11, o('#e2304a', .3)); bk.sph(.085, o('#ffffff', .3), [0, -.07, 0]); bk.cyl(.012, .14, o('#14101a'), [0, .14, 0]);

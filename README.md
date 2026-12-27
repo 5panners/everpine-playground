@@ -65,13 +65,23 @@ Level 1's route is `REGIONS` in `src/level.js`; levels 2 and 3 are in `src/level
 - Friends see each other riding. Each player has their own presents to unwrap.
 
 ## Everything else to play
-- **Snowmobile Grand Prix:** a four-lap circuit behind the tree, from the title screen, the pause menu, or by riding over. Steer, hold Jump through a corner to drift and let go for a boost, hit the boost pads and jumps, and drive through presents for a rocket, snowball or star. Alone you race Rusty the elf; with a friend on the other race sled, one press starts you both.
+- **Snowmobile Grand Prix:** a four-lap circuit of about 610 m behind the tree (roughly 100 seconds a race), from the title screen, the pause menu, or by riding over. Steer, hold Jump through a corner to drift and let go for a boost, hit the boost pads and jumps, and drive through presents for a rocket, snowball or star. Alone you race Rusty the elf; with a friend on the other race sled, one press starts you both.
 - **Microlight and balloon:** E to board, Space up, Shift down, F drops a present you can unwrap on foot.
 - **Ice fishing:** follow the signpost to the frozen lake. Hold to reel, let go when the fish pulls.
 - **Playground:** swings, slide, seesaw and roundabout, by the other signpost.
 - **Snowball balance:** jump onto the giant snowball by the playground and steer toward the way you're tipping.
 
 Tests: `node test/<name>.mjs` for reach, smoke, touch, camera, net, homes, extras, fun, pad, flicker and levels.
+
+## 2 player split screen
+From the title screen on a computer or TV: Snowmobile Grand Prix, tree climb race, snowboarding (trick score), ice fishing (most centimetres in 90 seconds) and snowball balance (stay on longest). Not offered on touch screens.
+
+| | Move | Jump / drift / cast | Item | Back to lantern | Turn camera |
+|---|---|---|---|---|---|
+| Player 1 | WASD | Space | E | R | Q / C |
+| Player 2 | Arrows | Enter | / | . | M / , |
+
+With two controllers each player has one. With one controller it belongs to Player 2 and Player 1 uses the keyboard. Esc or Start pauses.
 
 ## Controller and keyboard
 Every screen works without a mouse. **Controller:** stick or D-pad moves the highlight, A chooses, B goes back, LB/RB change character, and A on a text field opens an on-screen keyboard. In game: A jumps (hold to climb or reel), LB interacts, X throws or drops, Y returns to the lantern, View starts a race, Start pauses. **Keyboard:** arrows or WASD move, Enter or Space chooses, Esc goes back.

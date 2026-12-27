@@ -15,6 +15,7 @@ import { signpost } from './signs.js';
 import { Balance } from './snowball.js';
 import { Boarder, boardModel, snowAt, FOOT } from './board.js';
 import { Menus } from './ui.js';
+import { Versus, GAMES } from './versus.js';
 import { Character, CAST, ACCENTS } from './characters.js';
 import { Kit, PAT } from './kit.js';
 import { Particles, Trails } from './fx.js';
@@ -216,10 +217,10 @@ function rideUpdate(dt) {
   if (!flying) sledSnow(v, dt);
   if (G.now - G.lookT > 1 && sp > 2) { const d = v.yaw - cv.yaw; cv.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * damp(2.6, dt); cv.pitch += (.24 - cv.pitch) * damp(1.5, dt); }
 }
-function sledSnow(v, dt) {
+function sledSnow(v, dt, who = '') {
   const sp = Math.abs(v.speed); if (!v.grounded) return;
   if (sp > 4) for (const s of [-.45, .45]) if (Math.random() < dt * sp * 2) fx.add(v.pos.x - Math.sin(v.yaw) * 1.1 + Math.cos(v.yaw) * s, v.pos.y + .2, v.pos.z - Math.cos(v.yaw) * 1.1 - Math.sin(v.yaw) * s, -v.vx * .1, 1.2 + Math.random(), -v.vz * .1, .6, .35 + sp * .012, '#eef2ff', { grow: .9, a: .55, g: 4 });
-  if (sp > 1) for (const s of [-.6, .6]) { const cx = v.pos.x - Math.sin(v.yaw) * .7 + Math.cos(v.yaw) * s, cz = v.pos.z - Math.cos(v.yaw) * .7 - Math.sin(v.yaw) * s, ex = Math.cos(v.yaw) * .13, ez = -Math.sin(v.yaw) * .13; trails.mark('sled' + s, cx + ex, snowTop(cx + ex, cz + ez) + .1, cz + ez, cx - ex, snowTop(cx - ex, cz - ez) + .1, cz - ez); }
+  if (sp > 1) for (const s of [-.6, .6]) { const cx = v.pos.x - Math.sin(v.yaw) * .7 + Math.cos(v.yaw) * s, cz = v.pos.z - Math.cos(v.yaw) * .7 - Math.sin(v.yaw) * s, ex = Math.cos(v.yaw) * .13, ez = -Math.sin(v.yaw) * .13; trails.mark('sled' + who + s, cx + ex, snowTop(cx + ex, cz + ez) + .1, cz + ez, cx - ex, snowTop(cx - ex, cz - ez) + .1, cz - ez); }
 }
 
 // ---------- the Grand Prix ----------
@@ -256,6 +257,10 @@ function toTrack() {
 }
 const gpMap = $('gp-map').getContext('2d'), mapAt = (() => { const xs = PTS.map(p => p.x), zs = PTS.map(p => p.z), mx = (Math.min(...xs) + Math.max(...xs)) / 2, mz = (Math.min(...zs) + Math.max(...zs)) / 2, k = 170 / Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)); return (x, z) => [100 - (x - mx) * k, 100 - (z - mz) * k]; })();
 let gpShown = false;
+function drawTrack(g, dots) {
+  g.clearRect(0, 0, 200, 200); g.lineJoin = g.lineCap = 'round'; g.beginPath(); PTS.forEach((p, i) => i ? g.lineTo(...mapAt(p.x, p.z)) : g.moveTo(...mapAt(p.x, p.z))); g.closePath(); g.strokeStyle = '#1b1240aa'; g.lineWidth = 14; g.stroke(); g.strokeStyle = '#fff6e6'; g.lineWidth = 6; g.stroke();
+  for (const [p, c, r] of dots) { g.beginPath(); g.arc(...mapAt(p.x, p.z), r, 0, Math.PI * 2); g.fillStyle = c; g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); }
+}
 function raceHud() {
   const show = gp.phase !== 'off' && G.st === 'play';
   if (show !== gpShown) { gpShown = show; $('gp').classList.toggle('on', show); $('hud').classList.toggle('gp', show); document.body.classList.toggle('gp', show); if (!show) { G.hintKey = null; G.fovKick = 0; $('t-jump').textContent = 'Jump'; } }
@@ -265,10 +270,7 @@ function raceHud() {
   $('gp-best').textContent = gp.record.lap ? `Best lap ${raceTime(gp.record.lap)}` : '';
   const it = m.item ? ITEMS[m.item] : null; $('gp-item').classList.toggle('full', !!it); if ($('gp-icon').textContent !== (it?.[0] || '')) $('gp-icon').textContent = it?.[0] || '';
   const tier = TIERS.find(t => m.charge >= t[0]); $('gp-charge').style.opacity = m.drift ? 1 : 0; $('gp-charge').firstChild.style.cssText = `width:${Math.min(100, m.charge / TIERS[0][0] * 100)}%;background:${tier[2]}`;
-  const g = gpMap; g.clearRect(0, 0, 200, 200); g.lineJoin = g.lineCap = 'round'; g.beginPath(); PTS.forEach((p, i) => i ? g.lineTo(...mapAt(p.x, p.z)) : g.moveTo(...mapAt(p.x, p.z))); g.closePath(); g.strokeStyle = '#1b1240aa'; g.lineWidth = 17; g.stroke(); g.strokeStyle = '#fff6e6'; g.lineWidth = 7; g.stroke();
-  const dot = (p, c, r) => { g.beginPath(); g.arc(...mapAt(p.x, p.z), r, 0, Math.PI * 2); g.fillStyle = c; g.fill(); g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke(); };
-  dot(PTS[START], "#14101a", 5);
-  const r = gp.rival, rp = r?.remote ? r.remote.pos : r?.v?.pos; if (rp) dot(rp, r.remote ? '#c98bff' : '#4fbf7a', 8); dot(m.v.pos, m.v.gp ? '#2f7de0' : '#e2304a', 10);
+  const r = gp.rival, rp = r?.remote ? r.remote.pos : r?.v?.pos, dots = [[PTS[START], '#14101a', 5]]; if (rp) dots.push([rp, r.remote ? '#c98bff' : '#4fbf7a', 8]); dots.push([gp.me.v.pos, gp.me.v.gp ? '#2f7de0' : '#e2304a', 10]); drawTrack(gpMap, dots);
 }
 
 function dropPresent() {
@@ -383,9 +385,9 @@ function actUpdate(dt) {
 // ---------- menus: keyboard and controller ----------
 const isOn = id => $(id).classList.contains('on');
 const menus = new Menus({
-  layer: () => isOn('settings') ? $('settings') : isOn('end') ? $('end') : isOn('pause') ? $('pause') : G.st === 'title' ? $('title') : G.st === 'select' ? $('select') : G.st === 'hostin' ? $('hostin') : G.st === 'host' ? $('host') : null,
-  first: (root, all) => ({ title: $('b-solo'), select: $('go').disabled ? $('s-back') : $('go'), pause: $('p-go'), end: $('e-next').hidden ? $('e-stay') : $('e-next'), hostin: $('hpw'), settings: root.querySelector('[data-q][aria-pressed="true"]') }[root.id] || all[0]),
-  back: root => { const id = { settings: 's-close', pause: 'p-go', end: 'e-stay', select: 's-back', hostin: 'h-back', host: 'h-quit' }[root.id]; if (id) $(id).click(); },
+  layer: () => isOn('settings') ? $('settings') : isOn('vsend') ? $('vsend') : isOn('vspause') ? $('vspause') : G.st === 'vsmenu' ? $('vsmenu') : isOn('end') ? $('end') : isOn('pause') ? $('pause') : G.st === 'title' ? $('title') : G.st === 'select' ? $('select') : G.st === 'hostin' ? $('hostin') : G.st === 'host' ? $('host') : null,
+  first: (root, all) => ({ vsmenu: $('vs-race'), vspause: $('vs-go'), vsend: $('vs-again'), title: $('b-solo'), select: $('go').disabled ? $('s-back') : $('go'), pause: $('p-go'), end: $('e-next').hidden ? $('e-stay') : $('e-next'), hostin: $('hpw'), settings: root.querySelector('[data-q][aria-pressed="true"]') }[root.id] || all[0]),
+  back: root => { const id = { vsmenu: 'vs-back', vspause: 'vs-go', vsend: 'vs-other', settings: 's-close', pause: 'p-go', end: 'e-stay', select: 's-back', hostin: 'h-back', host: 'h-quit' }[root.id]; if (id) $(id).click(); },
   cycle: d => { if (G.st === 'select') pick(sel + d); },
   onPad: () => { G.hintKey = null; if (G.mode) modeline(); },
 });
@@ -534,9 +536,9 @@ function ballsUpdate(dt) {
 }
 const camA = V(), camB = V();
 function menuCam(dt, t) {
-  if (G.st === 'title') { const a = -1.02 + Math.sin(t * .05) * .12, p = innerWidth < innerHeight; camA.set(Math.cos(a) * (p ? 400 : 345), p ? 165 : 62, Math.sin(a) * (p ? 400 : 345)); camB.set(p ? 0 : -Math.sin(a) * 74, p ? 72 : 116, p ? 0 : Math.cos(a) * 74); cv.fov = p ? 56 : 50; }
+  if (G.st === 'title' || G.st === 'vsmenu') { const a = -1.02 + Math.sin(t * .05) * .12, p = innerWidth < innerHeight; camA.set(Math.cos(a) * (p ? 400 : 345), p ? 165 : 62, Math.sin(a) * (p ? 400 : 345)); camB.set(p ? 0 : -Math.sin(a) * 74, p ? 72 : 116, p ? 0 : Math.cos(a) * 74); cv.fov = p ? 56 : 50; }
   if (G.st !== 'select' || innerWidth < innerHeight) cam.clearViewOffset();
-  if (G.st === 'title') { /* set above */ } else if (innerWidth >= innerHeight) {
+  if (G.st === 'title' || G.st === 'vsmenu') { /* set above */ } else if (innerWidth >= innerHeight) {
     // wide screens: the panel takes the right-hand side, so stand back far enough to fit everyone in what's left
     const W = innerWidth, H = innerHeight, taken = W - $('panel').getBoundingClientRect().left, free = Math.max(.35, (W - taken) / W); cv.fov = 45;
     const d = clamp(12.6 / (2 * Math.tan(cv.fov * Math.PI / 360) * (W / H) * free), 7, 19), c = L.start.clone().addScaledVector(D, -4.4);
@@ -551,9 +553,31 @@ let W = 0, H = 0, res = 1, acc = 0, fr = 0, last = performance.now(), sSnap = V(
 const maxRes = () => Math.min(devicePixelRatio || 1, cfg.q === 2 ? 1.6 : cfg.q ? 1.25 : 1); const fixed = params.has('fixed');
 function resize() { W = innerWidth; H = innerHeight; renderer.setPixelRatio(1); const pr = maxRes() * res; renderer.setSize(Math.floor(W * pr), Math.floor(H * pr), false); post.size(W, H, pr); cam.aspect = W / H; }
 addEventListener('resize', resize);
-function frame(ts) {
-  requestAnimationFrame(frame); adapt(); step(Math.min(.05, Math.max(.001, (ts - last) / 1000)), (last = ts)); post.render(.016); renderer.info.reset();
+// ---------- two players, one screen ----------
+const vsPick = [Math.max(0, CAST.findIndex(c => c.id === cfg.char)), 0]; vsPick[1] = (vsPick[0] + 1) % CAST.length;
+function vsLight(f, c) {
+  const sc = sun.shadow.camera; if (sc.right !== 40) { sc.left = sc.bottom = -40; sc.right = sc.top = 40; sc.far = 200; sc.updateProjectionMatrix(); }
+  const tx = 80 / sun.shadow.mapSize.x * 8; sun.target.position.set(Math.round(f.x / tx) * tx, Math.round(f.y / tx) * tx, Math.round(f.z / tx) * tx); sun.position.copy(sun.target.position).addScaledVector(light.dir, 96); sun.target.updateMatrixWorld(); sky.position.copy(c.position);
 }
+const versus = new Versus({
+  scene, world, L: () => L, S, mat: S.mat, fx, audio, rides, gp, fishing, balance, park, seat, poseBoard, renderer, post, pr: () => maxRes() * res, light: vsLight,
+  sledSnow: (v, dt, i) => sledSnow(v, dt, i), count: (text, sound) => { const c = $('count'); c.textContent = text; if (sound) audio.play(sound); c.style.animation = 'none'; c.offsetWidth; c.style.animation = ''; if (sound === 'go') setTimeout(() => c.textContent = '', 900); },
+  drawMap: (g, dots) => drawTrack(g, dots.map(([p, c]) => [p, c, 9])), chars: () => vsPick.map((n, i) => ({ id: CAST[n].id, accent: i ? (CAST[n].accent + 2) % ACCENTS.length : cfg.accents[CAST[n].id] ?? CAST[n].accent })),
+});
+function vsMenu() {
+  versus.stop(); if (net) { net.leave(); net = null; for (const r of remotes.values()) dropRemote(r); remotes.clear(); }
+  endAct(false); dismount(false); presents.reset(); G.st = 'vsmenu'; G.paused = false; line.forEach(c => c.root.visible = true); show('vsmenu'); vsNames(); audio.start(); audio.play('ui');
+}
+const vsNames = () => vsPick.forEach((n, i) => $('vs-c' + i).textContent = `Player ${i + 1}: ${CAST[n].name}`);
+function vsStart(id) {
+  G.st = 'versus'; setLevel(1); show(); line.forEach(c => c.root.visible = false); hero.root.visible = false; blob.visible = false; myBoard.visible = false; cam.clearViewOffset(); document.exitPointerLock?.(); document.activeElement?.blur(); versus.start(id);
+}
+function vsQuit() { versus.stop(); quit(); }
+
+function frame(ts) {
+  requestAnimationFrame(frame); adapt(); step(Math.min(.05, Math.max(.001, (ts - last) / 1000)), (last = ts)); draw(); renderer.info.reset();
+}
+const draw = () => G.st === 'versus' ? versus.render() : post.render(.016);
 // hold the frame rate by scaling resolution. Resizing wipes the canvas, so this has to run before the frame is drawn.
 let good = 0, ceil = 1, rose = false;
 function adapt() {
@@ -579,7 +603,7 @@ function step(dt) {
   G.now = (G.now || 0) + dt; const t = wt(); U.uTime.value = G.now; world.tick(t); G.menu = menus.update(dt);
   // in a friends game the music comes from the big screen alone
   const hush = G.st !== 'host' && (!!net || G.st === 'select' && G.multi); audio.hush(hush); $('musnote').hidden = !hush;
-  if (G.st === 'play') playUpdate(dt, t); else if (G.st === 'host') hostCam(dt); else { menuCam(dt, G.now); }
+  if (G.st === 'play') playUpdate(dt, t); else if (G.st === 'host') hostCam(dt); else if (G.st === 'versus') { if (!G.menu) versus.update(dt); hero.root.visible = false; blob.visible = false; post.fin.uniforms.uSpeed.value = 0; } else { menuCam(dt, G.now); }
   remoteUpdate(dt); if (G.st === 'play') gp.update(dt, G.paused && !net); raceHud(); rustyUpdate(dt); circuit.animate(G.now); ballsUpdate(dt); presents.update(dt); rides.animate(dt); park.update(dt); flakes.visible = !insideHome(S.homes, cam.position, -.3); for (const m of movers) if (m.mesh) { m.mesh.matrix.copy(m.mat); m.mesh.matrixWorldNeedsUpdate = true; } S.update.forEach(f => f(G.now));
   L.bells.forEach((b, i) => { const g = got.has(i); tm.makeRotationY(G.now * 1.8 + i).setPosition(b.x, b.y + Math.sin(G.now * 2.2 + i) * .1, b.z); if (g) tm.scale(tmp.set(0, 0, 0)); bellM.setMatrixAt(i, tm); }); bellM.instanceMatrix.needsUpdate = true;
   if (Math.random() < dt * 9) { const c = S.chimneys[Math.floor(Math.random() * S.chimneys.length)]; if (c.distanceTo(cam.position) < 160) fx.add(c.x, c.y, c.z, .5, 1.5, .2, 5, .8, '#cfc6dd', { grow: 1.6, a: .28, drag: .1 }); }
@@ -602,6 +626,8 @@ const on = (id, f) => $(id).addEventListener('click', f);
 const openHostForm = () => { G.st = 'hostin'; show('hostin'); $('hmsg').textContent = available() ? '' : $('offline').textContent; if (!TOUCH && menus.mode !== 'pad') $('hpw').focus(); audio.start(); audio.play('ui'); };
 // a phone joins as a climber; a bigger screen becomes the view of everyone's climb
 const friends = () => TOUCH ? toSelect(true) : openHostForm();
+on('b-split', vsMenu); on('vs-back', () => { G.st = 'title'; show('title'); }); for (const id in GAMES) on('vs-' + id, () => vsStart(id)); for (const i of [0, 1]) on('vs-c' + i, () => { do vsPick[i] = (vsPick[i] + 1) % CAST.length; while (vsPick[0] === vsPick[1]); vsNames(); line[vsPick[i]].play(1); audio.play('ui'); });
+on('vs-go', () => versus.pause(false)); on('vs-restart', () => { $('vspause').classList.remove('on'); versus.again(); }); on('vs-again', () => versus.again()); on('vs-other', vsMenu); on('vs-quit', vsQuit); on('vs-end-quit', vsQuit);
 on('h-join', () => toSelect(true)); on('h-back', () => { G.st = 'title'; show('title'); }); $('hostform').addEventListener('submit', e => { e.preventDefault(); openHost(); }); on('h-quit', quit); on('b-solo', () => { G.goTrack = false; toSelect(false); }); on('b-gp', () => { G.goTrack = true; toSelect(false); $('go').textContent = 'Go to the track'; }); on('p-track', () => { setPause(false); toTrack(); if (!TOUCH) lock(); }); on('b-friends', friends); on('b-set', () => { $('settings').classList.add('on'); audio.start(); }); on('p-set', () => $('settings').classList.add('on')); on('s-close', () => $('settings').classList.remove('on'));
 on('prev', () => pick(sel - 1)); on('next', () => pick(sel + 1)); on('s-back', () => { G.st = 'title'; show('title'); }); $('panel').addEventListener('submit', e => { e.preventDefault(); start(); }); on('m-cozy', () => setMode('cozy')); for (const n of [1, 2, 3]) on('m-l' + n, () => { setLevel(n); cfg.level = n; save(); audio.play('ui'); }); on('e-next', () => { setLevel(G.level + 1); cfg.level = G.level; save(); reset(); toast(`Level ${G.level}: ${LEVELS[G.level - 1].name}`, LEVELS[G.level - 1].blurb, 5200); if (!TOUCH) lock(); }); on('m-classic', () => setMode('classic'));
 on('p-go', () => { setPause(false); if (!TOUCH) lock(); }); on('p-reset', () => { setPause(false); reset(); if (!TOUCH) lock(); }); on('p-quit', () => { setPause(false); quit(); }); on('back', toLantern); on('b-race', race); on('p-race', race); on('e-race', race); on('e-stay', () => { $('end').classList.remove('on'); if (!TOUCH) lock(); }); on('e-again', () => { reset(); if (!TOUCH) lock(); }); on('e-quit', quit);
@@ -624,7 +650,7 @@ function restore(d) {
   addEventListener('pointerdown', () => audio.start(), { once: true }); addEventListener('keydown', () => audio.start(), { once: true });
 }
 window.claude?.hot?.snapshot?.(snap);
-window.__ground = ground; window.__game = { line, rider, startBoard, liftUp, action, stand, audio, setLevel, get level() { return G.level; }, menus, balance, mountBall, fishing, park, startAct, endAct, dropPresent, D, presents, rides, gp, toTrack, circuit, PTS, S, interact, snap, restore, G, me, get L() { return L; }, cv, world, cam, step, remotes, inp, reset, start, toSelect, cfg, renderer, post, get net() { return net; }, get hero() { return hero; }, render: () => post.render(.016) };
+window.__ground = ground; window.__game = { line, rider, startBoard, liftUp, action, stand, audio, setLevel, get level() { return G.level; }, menus, balance, mountBall, fishing, park, startAct, endAct, dropPresent, D, presents, rides, gp, toTrack, circuit, PTS, S, interact, snap, restore, G, me, get L() { return L; }, cv, world, cam, step, remotes, inp, reset, start, toSelect, cfg, renderer, post, get net() { return net; }, get hero() { return hero; }, render: () => draw(), versus, vsMenu, vsStart, vsQuit };
 setTimeout(() => { step(.016); try { renderer.compile(scene, cam); } catch { /* compiled on first draw */ } post.render(.016); $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 900); if (!params.has('manual')) requestAnimationFrame(t => { last = t; frame(t); }); document.body.dataset.ready = 1; if (window.claude?.hot?.ready) window.claude.hot.ready(restore); else restore(window.claude?.hot?.data);
   if (params.has('join') && G.st === 'title') toSelect(true); // the QR code leads straight to joining
 }, 60);

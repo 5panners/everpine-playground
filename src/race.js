@@ -26,26 +26,28 @@ export class Race {
     try { this.record = JSON.parse(localStorage.getItem('everpine.gp') || '{}'); } catch { this.record = {}; }
   }
   get racing() { return this.phase === 'count' || this.phase === 'run'; }
+  get local() { return !!this.duo; } // two players on one screen
   other() { return this.sleds.find(v => v !== this.me?.v); }
   // the friend sitting on the other race sled, if there is one
   friend() { const o = this.other(); if (!o) return null; for (const r of this.h.remotes()) if (r.ride === o) return r; return null; }
-  enter(v) { this.phase = 'grid'; this.me = racer(v); this.cpu = null; this.rival = null; this.clear(); }
+  enter(v) { this.phase = 'grid'; this.me = racer(v); this.cpu = this.duo = this.rival = null; this.clear(); }
   leave() {
-    if (this.phase === 'off') return; const mine = this.me.v; this.stopCpu(); this.clear(); this.phase = 'off'; this.me = this.rival = null; this.h.count('');
+    if (this.phase === 'off') return; const mine = this.me.v; this.stopCpu(); this.clear(); this.phase = 'off'; if (this.duo) this.h.rides.park(this.duo.v); this.me = this.rival = this.duo = null; this.h.count('');
     this.h.rides.park(mine);
   }
   clear() { for (const s of this.shots) this.h.scene.remove(s.mesh); this.shots = []; this.boxOff.fill(0); this.h.boxes.forEach(m => m.visible = true); }
   stopCpu() { const c = this.cpu; this.cpu = null; if (c && c.v.rider === 'cpu') this.h.rides.park(c.v); }
 
   // the start button: a friend on the other sled means both get the same countdown
-  start(at) {
+  start(at, second) {
     if (this.phase !== 'grid' && this.phase !== 'done') return;
-    const f = this.friend(), delay = at ? Math.max(500, at - this.h.clock()) : 3600;
+    const f = second ? null : this.friend(), delay = at ? Math.max(500, at - this.h.clock()) : 3600;
     if (!at && f) this.h.send({ k: 'gp', at: this.h.clock() + delay });
-    this.stopCpu(); this.clear(); const v = this.me.v; this.h.rides.park(v); v.rider = 'me';
-    this.me = racer(v); this.rival = null;
+    this.stopCpu(); this.clear(); second ||= this.duo?.v; const v = this.me.v; this.h.rides.park(v); v.rider = 'me';
+    this.me = racer(v); this.rival = this.duo = null;
     const o = this.other();
-    if (f) this.rival = { name: f.o?.name || 'your friend', remote: f, ...tracker(f.pos.x, f.pos.z), done: 0 };
+    if (second) { this.h.rides.park(second); second.rider = 'p2'; this.duo = this.rival = racer(second); this.duo.name = 'Player 2'; }
+    else if (f) this.rival = { name: f.o?.name || 'your friend', remote: f, ...tracker(f.pos.x, f.pos.z), done: 0 };
     else if (o && !o.rider) { this.h.rides.park(o); o.rider = 'cpu'; this.cpu = racer(o); this.rival = this.cpu; this.cpu.name = CPU; }
     this.phase = 'count'; this.left = delay / 1000; this.t = 0; this.cd = 9;
   }
@@ -86,8 +88,8 @@ export class Race {
   topSpeed(r, off) { return r.boost > 0 ? 33 : r.star > 0 ? 29 : off ? 13 : 24; }
 
   // Turns what the driver is holding into what the sled does. inp: {turn, brake, hold}
-  drive(dt, inp) {
-    const m = this.me, v = m.v, still = this.phase === 'count', ev = [];
+  drive(dt, inp, m = this.me) {
+    m.inHold = inp.hold; const v = m.v, still = this.phase === 'count', ev = [];
     if (this.phase === 'grid' || still) { v.speed = v.vx = v.vz = 0; this.h.rides.place(v); return ev; }
     const off = m.off > HW + .9, speed = Math.abs(v.speed);
     if (m.stun > 0) { m.stun -= dt; m.spin += dt * 11; ev.push(...this.h.rides.drive(v, dt, { gas: 0, turn: 0, race: true })); v.mesh.rotation.y += m.stun > 0 ? m.spin : 0; }
@@ -132,7 +134,7 @@ export class Race {
 
   progress(r) {
     follow(r, r.v.pos.x, r.v.pos.z); const lap = clamp(Math.floor(r.total / N) + 1, 1, LAPS);
-    if (lap > r.lap) { const t = this.t - r.lapAt; r.lapAt = this.t; r.lap = lap; if (!r.best || t < r.best) r.best = t; if (r === this.me) { this.h.audio.play('check'); this.h.toast(lap === LAPS ? 'Final lap!' : `Lap ${lap}`, `Last lap ${fmt(t)}`, 2200, 'gold'); } }
+    if (lap > r.lap) { const t = this.t - r.lapAt; r.lapAt = this.t; r.lap = lap; if (!r.best || t < r.best) r.best = t; if (r === this.me && !this.duo) { this.h.audio.play('check'); this.h.toast(lap === LAPS ? 'Final lap!' : `Lap ${lap}`, `Last lap ${fmt(t)}`, 2200, 'gold'); } }
     if (!r.done && r.total >= LAPS * N) { r.done = this.t; const t = this.t - r.lapAt; if (!r.best || t < r.best) r.best = t; return true; }
     return false;
   }
@@ -144,8 +146,7 @@ export class Race {
     if (this.phase === 'count') {
       this.left -= dt; const n = Math.ceil(this.left);
       if (n !== this.cd && n > 0 && n < 4) { this.cd = n; h.count(String(n), 'count'); }
-      if (this.left <= 0) { this.phase = 'run'; h.count('Go!', 'go'); this.me.boost = this.me.held ? .9 : 0; } // hold drift on the line for a flying start
-      this.me.held = this.inputHeld;
+      if (this.left <= 0) { this.phase = 'run'; h.count('Go!', 'go'); for (const r of [this.me, this.duo]) if (r) r.boost = r.held = r.inHold ? .9 : 0; } // hold drift on the line for a flying start
     }
     const m = this.me, f = this.rival?.remote;
     if (this.phase === 'run' || this.phase === 'done') {
@@ -153,6 +154,8 @@ export class Race {
       if (f) { if (f.ride === this.other()) follow(this.rival, f.pos.x, f.pos.z); else if (!this.rival.done) { h.toast(`${this.rival.name} left the race`, '', 2200); this.rival = null; } }
     }
     if (this.cpu) { this.steerCpu(dt); const c = this.cpu; if (c && this.phase !== 'count' && this.phase !== 'grid') { this.common(c, dt); this.progress(c); } }
+    const d = this.duo;
+    if (d && (this.phase === 'run' || this.phase === 'done')) { this.common(d, dt); if (d.off > 30) this.rescue(d); this.progress(d); }
     if (this.phase === 'run') {
       this.common(m, dt); if (m.off > 30) this.rescue(m);
       if (this.progress(m)) this.finish();
@@ -174,7 +177,7 @@ export class Race {
     this.newRecord = !this.record.race || m.done < this.record.race;
     this.record = { race: this.newRecord ? m.done : this.record.race, lap: Math.min(m.best, this.record.lap || 1e9) };
     try { localStorage.setItem('everpine.gp', JSON.stringify(this.record)); } catch { /* private window */ }
-    this.verdict();
+    if (!this.duo) this.verdict();
   }
   get won() { const r = this.rival; return !r?.done || this.me.done <= r.done; }
   verdict() { const r = this.rival; this.h.toast(!r ? 'Finished!' : this.won ? 'You win!' : `${r.name} wins`, `${fmt(this.me.done)}, best lap ${fmt(this.me.best)}${this.newRecord ? '. New record!' : ''}`, 5200, this.won ? 'gold' : 'fall'); }
