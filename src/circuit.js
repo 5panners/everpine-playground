@@ -8,9 +8,10 @@ export const HW = 6, LAPS = 4;
 const AZ = 1.9, DIST = 112, ca = Math.cos(AZ), sa = Math.sin(AZ), CX = ca * DIST, CZ = sa * DIST;
 // u runs round the tree, v away from it
 export const at = (u, v) => [CX - sa * u + ca * v, CZ + ca * u + sa * v];
-const CTRL = [[-30, -31], [10, -33], [45, -30], [70, -14], [72, 12], [52, 24], [58, 44], [76, 58], [68, 80], [46, 90], [26, 74], [30, 48], [14, 32], [-6, 40], [-6, 66], [-28, 84], [-58, 80], [-68, 58], [-46, 42], [-48, 22], [-72, 8], [-70, -18], [-54, -31]];
+// long straights joined by a few wide sweepers, with one loop back toward the start halfway round
+const CTRL = [[-40, -33], [24, -33], [62, -21], [76, 14], [78, 83], [60, 122], [28, 127], [6, 102], [-4, 54], [-30, 39], [-56, 58], [-72, 113], [-100, 122], [-112, 91], [-100, 43], [-72, -16]];
 const curve = new THREE.CatmullRomCurve3(CTRL.map(([u, v]) => { const [x, z] = at(u, v); return new THREE.Vector3(x, 0, z); }), true, 'centripetal');
-export const N = 720;
+export const N = 838;
 export const LENGTH = curve.getLength(), STEP = LENGTH / N;
 export const PTS = curve.getSpacedPoints(N).slice(0, N).map((p, i, l) => ({ x: p.x, z: p.z }));
 PTS.forEach((p, i) => { const a = PTS[(i + N - 1) % N], b = PTS[(i + 1) % N], l = Math.hypot(b.x - a.x, b.z - a.z); p.tx = (b.x - a.x) / l; p.tz = (b.z - a.z) / l; p.yaw = Math.atan2(p.tx, p.tz); });
@@ -31,7 +32,7 @@ export const lane = (i, side) => { const p = PTS[((i % N) + N) % N]; return [p.x
 export const START = idx(.022);
 export const GRID = [-2.4, 2.4].map(side => { const i = (START - 5 + N) % N, [x, z] = lane(i, side); return [x, z, PTS[i].yaw]; });
 
-export const JUMPS = [.068, .2, .415, .66, .9].map(f => ({ i: idx(f), len: 7, h: 1.45, w: HW - 2.6 }));
+export const JUMPS = [.062, .215, .47, .635, .84].map(f => ({ i: idx(f), len: 7, h: 1.45, w: HW - 2.6 }));
 export function lift(x, z) {
   if (Math.hypot(x - CX, z - CZ) > REACH) return 0;
   let h = 0;
@@ -40,8 +41,8 @@ export function lift(x, z) {
 }
 export const surface = (x, z) => ground(x, z) + lift(x, z);
 
-export const PADS = [[.13, -2.2], [.25, 2], [.355, 0], [.475, 2.4], [.575, -2], [.715, 0], [.8, 2.2], [.955, -2.4]].map(([f, side]) => { const i = idx(f), [x, z] = lane(i, side); return { x, z, i, yaw: PTS[i].yaw }; });
-export const BOXES = [.1, .295, .44, .61, .755, .86].flatMap(f => [-3.2, 0, 3.2].map(side => { const i = idx(f), [x, z] = lane(i, side); return { x, z, y: ground(x, z) + 1.05 }; }));
+export const PADS = [[.1, -2.2], [.185, 2], [.3, 0], [.4, 2.4], [.56, -2], [.665, 0], [.81, 2.2], [.92, -2.4]].map(([f, side]) => { const i = idx(f), [x, z] = lane(i, side); return { x, z, i, yaw: PTS[i].yaw }; });
+export const BOXES = [.135, .26, .43, .575, .765, .885].flatMap(f => [-3.2, 0, 3.2].map(side => { const i = idx(f), [x, z] = lane(i, side); return { x, z, y: ground(x, z) + 1.05 }; }));
 
 // ---------- scenery ----------
 function ribbon(k, i0, i1, a, b, rise, o, cross = 1) {
