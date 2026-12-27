@@ -431,7 +431,12 @@ function playUpdate(dt, t) {
   if (G.done && G.now - G.doneAt < 7) { cv.yaw += dt * .5; cv.pitch += (.13 - cv.pitch) * damp(2, dt); }
   const hill = Math.hypot(me.pos.x, me.pos.z) > 150, behind = hill ? Math.atan2(ground(me.pos.x - Math.sin(cv.yaw) * dist, me.pos.z - Math.cos(cv.yaw) * dist) - ground(me.pos.x, me.pos.z), dist) : -9;
   G.lift = (G.lift ?? 0) + (Math.max(0, Math.min(1.1, behind + .16) - cv.pitch) - (G.lift ?? 0)) * damp(6, dt); const pitch = cv.pitch + G.lift;
-  const cp = Math.cos(pitch), dir = V(-Math.sin(cv.yaw) * cp, Math.sin(pitch), -Math.cos(cv.yaw) * cp), near = world.near(cv.pos.x + dir.x * 3.4, cv.pos.y + dir.y * 3.4, cv.pos.z + dir.z * 3.4, dist * .7 + 1.5, []).filter(c => !c.soft), hit = Math.max(1.1, world.ray(near, cv.pos, dir, dist, .22)); cv.d += (hit - cv.d) * (hit < cv.d ? damp(26, dt) : damp(4, dt));
+  // Something behind the player: rise and look over it rather than closing in until they vanish.
+  const near = world.near(cv.pos.x, cv.pos.y, cv.pos.z, dist + 1, []).filter(c => !c.soft && world.dist([c], cv.pos.x, cv.pos.y, cv.pos.z) > .25); // whatever they're pressed against can't be dodged
+  const need = indoors ? 1.1 : Math.min(3.2, dist), dir = V(), aim = q => { const cq = Math.cos(q); return dir.set(-Math.sin(cv.yaw) * cq, Math.sin(q), -Math.cos(cv.yaw) * cq); };
+  let up = 0, most = 0; if (!indoors) for (const u of [0, .25, .5, .75, 1]) { const h = world.ray(near, cv.pos, aim(Math.min(1.35, pitch + u)), dist, .22); if (h > most + .1) { most = h; up = u; } if (h >= need) break; }
+  G.peek = (G.peek ?? 0) + (up - (G.peek ?? 0)) * damp(up > (G.peek ?? 0) ? 9 : 2.5, dt);
+  const hit = Math.max(need, world.ray(near, cv.pos, aim(Math.min(1.35, pitch + G.peek)), dist, .22)); cv.d += (hit - cv.d) * (hit < cv.d ? damp(26, dt) : damp(4, dt));
   cam.position.copy(cv.pos).addScaledVector(dir, cv.d); cv.shake *= Math.exp(-6 * dt); cam.position.y += Math.sin(G.now * 60) * cv.shake * .16; if (hill) cam.position.y = Math.max(cam.position.y, snowAt(cam.position.x, cam.position.z) + 1.1); cam.lookAt(cv.pos.x, cv.pos.y + .25, cv.pos.z); const fall = clamp((-me.vel.y - 15) / 30, 0, 1); cv.fov += ((58 + (inp.sprint && sp > 6 ? 5 : 0) + fall * 16) - cv.fov) * damp(5, dt); post.fin.uniforms.uSpeed.value = fall; audio.wind(Math.hypot(me.vel.x, me.vel.y, me.vel.z) * (G.act?.board ? .9 : me.grounded ? .3 : 1), clamp(a / 240, 0, 1)); hero.root.visible = cv.d > 1.3; hud();
   void y0;
 }

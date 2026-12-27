@@ -14,6 +14,16 @@ const r = await p.evaluate(() => {
 });
 ok(r.bad.length === 0, `faces the next hop from ${r.n} props ${r.bad.join(', ')}`); ok(r.second > r.first * 2 && r.first < .15, `eases in: ${r.first.toFixed(2)} then ${r.second.toFixed(2)} rad per 0.4 s`);
 ok(r.held === 0, 'holds still after the player looks around'); ok(r.after < .2, 'then resumes');
+// whatever is behind the player, the camera never closes in until they vanish
+const z = await p.evaluate(() => {
+  const g = window.__game, { me, cv, G, L } = g, run = n => { for (let i = 0; i < n; i++) g.step(1 / 30); }; let n = 0, worst = 99;
+  for (let i = 0; i < L.steps.length; i++) {
+    const s = L.steps[i]; if (!['globe', 'crystal', 'stars', 'books', 'canes'].includes(s.name)) continue;
+    for (const pt of [s.enter, ...s.way, s.exit]) { const q = pt.clone(); q.y += .1; me.reset(q); G.from = i; G.lookT = G.now + 999; run(20); for (let a = 0; a < 8 && me.grounded; a++) { cv.yaw = a * Math.PI / 4; cv.pitch = .26; G.lookT = G.now + 999; run(20); n++; worst = Math.min(worst, cv.d); } }
+  }
+  G.lookT = -9; return { n, worst };
+});
+ok(z.n > 80 && z.worst > 2.5, `camera keeps its distance in ${z.n} views, closest ${z.worst.toFixed(1)} m`);
 // portrait phones: the middle of the next platform sits in the middle of the screen
 await p.setViewportSize({ width: 195, height: 422 });
 const x = await p.evaluate(() => {
