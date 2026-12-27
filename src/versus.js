@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Player } from './physics.js';
 import { Character } from './characters.js';
-import { Boarder, boardModel, RUNS, FOOT, snowAt } from './board.js';
+import { Boarder, boardModel, RUNS, TOP, FOOT, snowAt } from './board.js';
 import { Balance } from './snowball.js';
 import { Fishing } from './fishing.js';
 import { ITEMS, TIERS, raceTime } from './race.js';
@@ -62,14 +62,20 @@ const climb = {
   cleanup(v) { v.h.clearBells(); },
 };
 
+const LEGS = RUNS.length, FINISH = FOOT + 14; // the race takes in every run on the mountain
 const board = {
-  name: 'Snowboard race', blurb: 'First to the bottom wins.', help: k => `${k.pad ? 'Left stick carves, RT speeds up, LT brakes' : `${k.move}: carve, up to speed up, down to brake`}. ${k.jump} to jump and grab`,
+  name: 'Snowboard race', blurb: 'All four runs. First to finish wins.', help: k => `${k.pad ? 'Left stick carves, RT speeds up, LT brakes' : `${k.move}: carve, up to speed up, down to brake`}. ${k.jump} to jump and grab`,
   setup(v) {
-    this.run = ((this.run ?? -1) + 1) % RUNS.length; const run = RUNS[this.run];
+    this.run = ((this.run ?? -1) + 1) % RUNS.length;
     for (const p of v.players) {
-      const r = p.rider = new Boarder(v.h.S.snowTrees); r.drop(this.run); const side = p.i ? 3 : -3; r.pos.x += -run.dz * side; r.pos.z += run.dx * side; r.pos.y = snowAt(r.pos.x, r.pos.z);
-      p.deck = v.add(new THREE.Mesh(boardModel(COLS[p.i]), v.h.mat)); p.deck.castShadow = true; p.end = 0; p.look(r.pos, r.yaw, .34); v.h.poseBoard(p.ch.root, p.deck, r.pos, r.yaw, 0, 0);
+      p.rider = new Boarder(v.h.S.snowTrees); p.leg = 0; p.end = 0; this.drop(v, p);
+      p.deck = v.add(new THREE.Mesh(boardModel(COLS[p.i]), v.h.mat)); p.deck.castShadow = true; v.h.poseBoard(p.ch.root, p.deck, p.rider.pos, p.rider.yaw, 0, 0);
     }
+  },
+  // to the top of this player's next run
+  drop(v, p) {
+    const r = p.rider, i = (this.run + p.leg) % LEGS, run = RUNS[i], side = p.i ? 3 : -3; r.drop(i);
+    r.pos.x += -run.dz * side; r.pos.z += run.dx * side; r.pos.y = snowAt(r.pos.x, r.pos.z); p.look(r.pos, r.yaw, .34);
   },
   update(v, dt, live) {
     for (const p of v.players) {
@@ -79,19 +85,22 @@ const board = {
         if (e === 'jump') v.h.audio.play('jump'); else if (e === 'land') { v.h.audio.play('land', .8); v.h.fx.puff(r.pos, 10, 3, .24); } else if (e === 'bump') v.h.audio.play('hard'); else if (e === 'grind') v.h.audio.play('grind');
         else if (e === 'wipe') { v.h.audio.play('poof'); v.h.fx.puff(r.pos, 40, 6, .7, '#ffffff', 3); v.say(p, 'Wipeout!'); } else if (e.trick) { v.say(p, `${e.trick}  +${e.pts}`); v.h.audio.play('trick'); }
       }
-      if (live && !p.end && Math.hypot(r.pos.x, r.pos.z) < FOOT + 14) { p.end = v.t; v.say(p, 'Finished'); v.h.audio.play('check'); }
+      if (live && !p.end && Math.hypot(r.pos.x, r.pos.z) < FINISH) {
+        v.h.audio.play('check');
+        if (p.leg < LEGS - 1) { p.leg++; this.drop(v, p); v.say(p, `Run ${p.leg + 1} of ${LEGS}: ${RUNS[r.run].name}`); } else { p.end = v.t; v.say(p, 'Finished'); }
+      }
       p.ch.yaw = r.yaw + r.spin + r.slide; v.h.poseBoard(p.ch.root, p.deck, r.pos, p.ch.yaw, r.pitch + r.flip, r.roll);
       p.ch.update(dt, { board: true, grab: r.grab, speed: 0, grounded: r.grounded, vy: r.vy, yaw: p.ch.yaw });
       if (live && r.grounded && r.speed > 3) for (let i = Math.floor(dt * r.speed * (2 + (r.brake + r.skid) * 16) + Math.random()); i > 0; i--) v.h.fx.add(r.pos.x - r.vx / r.speed * .7, r.pos.y + .1, r.pos.z - r.vz / r.speed * .7, -r.vx * .08 + Math.random() * 2 - 1, .6 + Math.random() * 1.8, -r.vz * .08 + Math.random() * 2 - 1, .6, .2 + (r.brake + r.skid) * .25, '#eef3ff', { grow: 1, a: .6, g: 3 });
     }
     // first across the line. Should nobody get there, whoever is furthest down takes it.
     const [a, b] = v.players; if (!live || v.result) return;
-    if (a.end || b.end) v.win(a.end && b.end && a.end === b.end ? -1 : a.end && (!b.end || a.end < b.end) ? 0 : 1, `was first to the bottom, in ${raceTime(a.end && b.end ? Math.min(a.end, b.end) : a.end || b.end)}`);
-    else if (v.t > 90) { const x = this.toGo(a), y = this.toGo(b); v.win(x === y ? -1 : x < y ? 0 : 1, 'got furthest down'); }
+    if (a.end || b.end) v.win(a.end && b.end && a.end === b.end ? -1 : a.end && (!b.end || a.end < b.end) ? 0 : 1, `was first to the finish, in ${raceTime(a.end && b.end ? Math.min(a.end, b.end) : a.end || b.end)}`);
+    else if (v.t > 240) { const x = this.toGo(a), y = this.toGo(b); v.win(x === y ? -1 : x < y ? 0 : 1, 'got furthest'); }
   },
   cam(v, p, dt) { const r = p.rider; p.follow(V().copy(r.pos).setY(r.pos.y + 1.25), r.speed > 2 && v.t - p.cv.lookT > 1 ? Math.atan2(r.vx, r.vz) : null, .33, 8.5, dt, 3); },
-  toGo: p => Math.max(0, Math.hypot(p.rider.pos.x, p.rider.pos.z) - FOOT - 14),
-  hud(v, p) { const o = v.players[1 - p.i], mine = this.toGo(p), ahead = p.end || o.end ? p.end && (!o.end || p.end <= o.end) : mine <= this.toGo(o); return [ahead ? '1st' : '2nd', p.end ? `Finished  ${raceTime(p.end)}` : `${Math.round(mine)} m to go  ${raceTime(v.t)}`]; },
+  toGo: p => p.end ? 0 : Math.max(0, Math.hypot(p.rider.pos.x, p.rider.pos.z) - FINISH) + (LEGS - 1 - p.leg) * (TOP - FINISH),
+  hud(v, p) { const o = v.players[1 - p.i], mine = this.toGo(p), ahead = p.end || o.end ? p.end && (!o.end || p.end <= o.end) : mine <= this.toGo(o); return [ahead ? '1st' : '2nd', p.end ? `Finished  ${raceTime(p.end)}` : `Run ${p.leg + 1}/${LEGS}  ${Math.round(mine)} m to go  ${raceTime(v.t)}`]; },
 };
 
 const race = {

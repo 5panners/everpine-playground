@@ -74,7 +74,7 @@ Level 1's route is `REGIONS` in `src/level.js`; levels 2 and 3 are in `src/level
 Tests: `node test/<name>.mjs` for reach, smoke, touch, camera, net, homes, extras, fun, pad, flicker and levels.
 
 ## 2 player split screen
-From the title screen on a computer or TV: Snowmobile Grand Prix, tree climb race, snowboard race (first to the bottom), ice fishing (most centimetres in 90 seconds) and snowball balance (stay on longest). Not offered on touch screens.
+From the title screen on a computer or TV: Snowmobile Grand Prix, tree climb race, snowboard race (all four runs back to back, first to finish), ice fishing (most centimetres in 90 seconds) and snowball balance (stay on longest). Not offered on touch screens.
 
 | | Move | Jump / drift / cast | Item | Back to lantern | Turn camera |
 |---|---|---|---|---|---|
