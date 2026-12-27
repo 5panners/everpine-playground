@@ -57,7 +57,7 @@ const climb = {
 };
 
 const board = {
-  name: 'Snowboarding', blurb: 'Best trick score by the bottom of the run.', help: k => `${k.move} carve, ${k.jump} jump and grab. Spin and flip in the air`,
+  name: 'Snowboarding', blurb: 'Best trick score by the bottom of the run.', help: k => `${k.move}: carve, up to speed up, down to brake. ${k.jump} to jump and grab`,
   setup(v) {
     this.run = ((this.run ?? -1) + 1) % RUNS.length; const run = RUNS[this.run];
     for (const p of v.players) {
@@ -74,9 +74,9 @@ const board = {
         else if (e === 'wipe') { v.h.audio.play('poof'); v.h.fx.puff(r.pos, 40, 6, .7, '#ffffff', 3); v.say(p, 'Wipeout!'); } else if (e.trick) { v.say(p, `${e.trick}  +${e.pts}`); v.h.audio.play('trick'); }
       }
       if (!p.end && Math.hypot(r.pos.x, r.pos.z) < FOOT + 14) { p.end = true; v.say(p, 'Finished'); v.h.audio.play('check'); }
-      p.ch.yaw = r.yaw + r.spin; v.h.poseBoard(p.ch.root, p.deck, r.pos, p.ch.yaw, r.pitch + r.flip, r.roll);
+      p.ch.yaw = r.yaw + r.spin + r.slide; v.h.poseBoard(p.ch.root, p.deck, r.pos, p.ch.yaw, r.pitch + r.flip, r.roll);
       p.ch.update(dt, { board: true, grab: r.grab, speed: 0, grounded: r.grounded, vy: r.vy, yaw: p.ch.yaw });
-      if (live && r.grounded && r.speed > 3 && Math.random() < dt * r.speed * 2) v.h.fx.add(r.pos.x - r.vx / r.speed * .7, r.pos.y + .1, r.pos.z - r.vz / r.speed * .7, -r.vx * .08, 1, -r.vz * .08, .6, .3, '#eef3ff', { grow: 1, a: .6, g: 3 });
+      if (live && r.grounded && r.speed > 3) for (let i = Math.floor(dt * r.speed * (2 + (r.brake + r.skid) * 16) + Math.random()); i > 0; i--) v.h.fx.add(r.pos.x - r.vx / r.speed * .7, r.pos.y + .1, r.pos.z - r.vz / r.speed * .7, -r.vx * .08 + Math.random() * 2 - 1, .6 + Math.random() * 1.8, -r.vz * .08 + Math.random() * 2 - 1, .6, .2 + (r.brake + r.skid) * .25, '#eef3ff', { grow: 1, a: .6, g: 3 });
     }
     const [a, b] = v.players; if (live && !v.result && (a.end && b.end || v.t > 90)) { const x = Math.round(a.rider.score), y = Math.round(b.rider.score); v.win(x === y ? -1 : x > y ? 0 : 1, `scored ${Math.max(x, y)} to ${Math.min(x, y)}`); }
   },

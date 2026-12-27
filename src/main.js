@@ -310,10 +310,10 @@ function boardUpdate(dt) {
     else if (e === 'wipe') { audio.play('poof'); audio.play('hit'); fx.puff(p, 46, 6, .7, '#ffffff', 3); cv.shake = .45; trick('Wipeout! Snow everywhere.'); }
     else if (e.trick) { trick(`${e.trick}  +${e.pts}`); audio.play('trick'); if (e.pts > 500) fx.spark(bv.copy(p).setY(p.y + 1.2), 30, '#ffd36a', 4); }
   }
-  me.pos.copy(p); me.vel.set(rider.vx, rider.vy, rider.vz); me.yaw = rider.yaw + rider.spin; me.grounded = rider.grounded || !!rider.rail; me.on = null; me.mantle = null; me.inWind = false; G.peak = p.y; G.from = -1;
+  me.pos.copy(p); me.vel.set(rider.vx, rider.vy, rider.vz); me.yaw = rider.yaw + rider.spin + rider.slide; me.grounded = rider.grounded || !!rider.rail; me.on = null; me.mantle = null; me.inWind = false; G.peak = p.y; G.from = -1;
   hero.yaw = me.yaw; poseBoard(hero.root, myBoard, p, me.yaw, rider.pitch + rider.flip, rider.roll);
   // powder off the edge, more of it the harder you carve
-  if (rider.grounded && rider.down <= 0 && sp > 3) { const side = Math.sign(rider.roll) || 1, n = dt * sp * (1 + Math.abs(rider.roll) * 9); for (let i = Math.floor(n + Math.random()); i > 0; i--) fx.add(p.x - rider.vx / sp * .7, p.y + .1, p.z - rider.vz / sp * .7, -rider.vx * .08 + Math.cos(me.yaw) * side * 2 * Math.random(), .6 + Math.random() * 1.8, -rider.vz * .08 - Math.sin(me.yaw) * side * 2 * Math.random(), .5 + Math.random() * .5, .2 + Math.abs(rider.roll) * .5, '#eef3ff', { grow: 1, a: .6, g: 3 }); }
+  if (rider.grounded && rider.down <= 0 && sp > 3) { const side = Math.sign(rider.roll) || 1, n = dt * sp * (1 + Math.abs(rider.roll) * 9 + (rider.brake + rider.skid) * 14); for (let i = Math.floor(n + Math.random()); i > 0; i--) fx.add(p.x - rider.vx / sp * .7, p.y + .1, p.z - rider.vz / sp * .7, -rider.vx * .08 + Math.cos(me.yaw) * side * 2 * Math.random(), .6 + Math.random() * 1.8, -rider.vz * .08 - Math.sin(me.yaw) * side * 2 * Math.random(), .5 + Math.random() * .5, .2 + Math.abs(rider.roll) * .5, '#eef3ff', { grow: 1, a: .6, g: 3 }); }
   if (rider.rail && Math.random() < dt * 60) fx.add(p.x, p.y, p.z, (Math.random() - .5) * 3, 1 + Math.random() * 2, (Math.random() - .5) * 3, .35, .07, '#ffd36a', { add: 1, k: 3, g: 9 });
   // the edge's line in the snow, wider when carving
   if (rider.grounded && !rider.rail && sp > 1) { const w = .12 + Math.abs(rider.roll) * .5 + (rider.down > 0 ? .4 : 0), sx = rider.vz / sp * w, sz = -rider.vx / sp * w; trails.mark('board', p.x + sx, snowAt(p.x + sx, p.z + sz) + .07, p.z + sz, p.x - sx, snowAt(p.x - sx, p.z - sz) + .07, p.z - sz); }

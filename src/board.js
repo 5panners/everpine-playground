@@ -55,6 +55,7 @@ export function boardPark(mat, standAt) {
   return stand;
 }
 
+const GRIP = 21; // hardest sideways pull the edge can hold, m/s²
 const TRICKS = ['', '180', '360', '540', '720', '900', '1080'];
 export class Boarder {
   constructor(trees) {
@@ -62,7 +63,7 @@ export class Boarder {
     this.grid = new Map(); for (const t of trees) { const key = `${Math.floor(t.x / 8)},${Math.floor(t.z / 8)}`; (this.grid.get(key) || this.grid.set(key, []).get(key)).push(t); }
   }
   // stand at the top of a run, pointing down it
-  drop(i) { this.run = ((i % RUNS.length) + RUNS.length) % RUNS.length; const run = RUNS[this.run], [x, z] = at(run, 0); this.pos.set(x, ground(x, z), z); this.yaw = Math.atan2(run.dx, run.dz); this.vx = run.dx * 5; this.vz = run.dz * 5; this.vy = 0; this.grounded = true; this.spin = this.flip = this.air = this.down = this.pitch = this.roll = 0; this.rail = null; this.grab = false; this.score = 0; return run; }
+  drop(i) { this.run = ((i % RUNS.length) + RUNS.length) % RUNS.length; const run = RUNS[this.run], [x, z] = at(run, 0); this.pos.set(x, ground(x, z), z); this.yaw = Math.atan2(run.dx, run.dz); this.vx = run.dx * 5; this.vz = run.dz * 5; this.vy = 0; this.grounded = true; this.spin = this.flip = this.air = this.down = this.pitch = this.roll = 0; this.rail = null; this.grab = false; this.score = 0; this.edge = this.brake = this.slide = this.skid = 0; this.side = 1; this.carried = false; return run; }
   get speed() { return Math.hypot(this.vx, this.vz); }
   // c: {turn, gas, jump, hold}. Returns things that happened, for sound and effects.
   update(dt, c) {
@@ -72,19 +73,33 @@ export class Boarder {
     const gy0 = snowAt(p.x, p.z), gx = (snowAt(p.x + .7, p.z) - snowAt(p.x - .7, p.z)) / 1.4, gz = (snowAt(p.x, p.z + .7) - snowAt(p.x, p.z - .7)) / 1.4, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     if (this.grounded) {
       const k = 15 / (1 + gx * gx + gz * gz); this.vx -= gx * k * dt; this.vz -= gz * k * dt;
-      let v = this.speed; this.yaw -= c.turn * (2.4 - Math.min(1.1, v / 25)) * dt;
-      // the edge bites: speed follows the board, scrubbing a little on the way
-      const along = this.vx * fx + this.vz * fz, way = along < -1 ? -1 : 1, g = 1 - Math.exp(-4.5 * dt), keep = v * (1 - Math.min(.5, Math.abs(c.turn) * dt * .12));
-      this.vx += (fx * way * keep - this.vx) * g; this.vz += (fz * way * keep - this.vz) * g;
-      v = this.speed; const tuck = c.gas > .2, brake = c.gas < -.2, drag = (brake ? 1.8 : .03) + v * (tuck ? .006 : .011);
-      const f = Math.max(0, 1 - drag * dt); this.vx *= f; this.vz *= f;
-      if (tuck && v < 7) { this.vx += fx * 7 * dt; this.vz += fz * 7 * dt; } // skate along the flat
-      this.roll += (c.turn * Math.min(1, v / 14) * .45 - this.roll) * Math.min(1, dt * 7);
+      const tuck = c.gas > .2, brake = c.gas < -.2;
+      // weight takes a moment to roll from one edge to the other, and a fast board turns wider
+      this.edge += (c.turn - this.edge) * (1 - Math.exp(-7 * dt));
+      let v = this.speed; this.yaw -= this.edge * Math.min(2.6, .9 + 17 / (v + 4)) * dt;
+      // the edge only holds so much: ask for more and the board skids wide and scrubs speed
+      if (v > .05) {
+        let dir = Math.atan2(this.vx, this.vz); const along = this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw), want = along < -1 ? this.yaw + PI : this.yaw, off = Math.atan2(Math.sin(want - dir), Math.cos(want - dir));
+        const bite = Math.sign(off) * Math.min(Math.abs(off) * (1 - Math.exp(-9 * dt)), GRIP / Math.max(v, 3) * dt); dir += bite;
+        this.skid = Math.min(1, Math.max(0, Math.abs(off - bite) - .17) * 4); // a clean carve lags a little; more than that is sliding
+        v = Math.max(0, v - (Math.abs(Math.sin(off - bite)) * 11 + Math.abs(this.edge) * v * .05) * dt);
+        this.vx = Math.sin(dir) * v; this.vz = Math.cos(dir) * v;
+      }
+      // brakes: throw the board sideways and dig the edge in
+      this.brake += ((brake ? 1 : 0) - this.brake) * (1 - Math.exp(-(brake ? 9 : 6) * dt));
+      if (this.brake < .02) this.side = this.edge < -.1 ? -1 : 1;
+      // wax against snow, plus air that builds with speed. Crouching cuts through it.
+      const slow = (.35 + v * v * (tuck ? .0065 : .011) + this.brake * 11) * dt, next = Math.max(0, v - slow);
+      if (v > 0) { this.vx *= next / v; this.vz *= next / v; }
+      if (tuck) { const push = v < 9 ? 7 : 1.8; this.vx += Math.sin(this.yaw) * push * dt; this.vz += Math.cos(this.yaw) * push * dt; } // skate from a standstill, then pump
+      this.slide = this.side * this.brake * 1.3 * Math.min(1, next / 2 + .3);
+      this.roll += (this.edge * Math.min(1, v / 12) * .6 - this.side * this.brake * .3 - this.roll) * Math.min(1, dt * 10);
     } else {
       // tricks: steer to spin, lean to flip, hold jump to grab. Let go and the board levels itself.
       this.air += dt; this.grab = c.hold && this.air > .15;
       if (Math.abs(c.turn) > .25) this.spin -= c.turn * 6.2 * dt; else this.spin += (Math.round(this.spin / PI) * PI - this.spin) * Math.min(1, dt * 4);
-      if (Math.abs(c.gas) > .5 && this.air > .12) this.flip += Math.sign(c.gas) * 6 * dt; else this.flip += (Math.round(this.flip / TAU) * TAU - this.flip) * Math.min(1, dt * 4);
+      if (Math.abs(c.gas) <= .5) this.carried = false; // still held from the run-in: not a flip
+      if (Math.abs(c.gas) > .5 && !this.carried && this.air > .12) this.flip += Math.sign(c.gas) * 6 * dt; else this.flip += (Math.round(this.flip / TAU) * TAU - this.flip) * Math.min(1, dt * 4);
       if (this.grab) this.score += 40 * dt;
       this.roll *= Math.exp(-3 * dt);
     }
@@ -94,14 +109,15 @@ export class Boarder {
       const nx = dx / d, nz = dz / d, into = this.vx * nx + this.vz * nz; p.x = t.x + nx * R; p.z = t.z + nz * R; if (into < 0) { this.vx -= nx * into * 1.2; this.vz -= nz * into * 1.2; if (into < -11) this.wipe(ev); else if (into < -3) ev.push('bump'); }
     }
     const gy = snowAt(p.x, p.z), was = this.vy; this.vy -= 17 * dt; const ny = p.y + this.vy * dt;
+    // knees soak up rolls in the slope; only a real lip throws you
     if (this.grounded) {
-      if (gy >= ny - .14) { this.vy = Math.max(-25, Math.min(14, (gy - gy0) / dt)); p.y = gy; if (c.jump) { this.vy = Math.max(0, this.vy) + 6.5; p.y += .12; this.takeOff(ev); ev.push('jump'); } }
+      if (gy >= ny - .14 - this.speed * dt * .5) { this.vy = Math.max(-25, Math.min(14, (gy - gy0) / dt)); p.y = gy; if (c.jump) { this.vy = Math.max(0, this.vy) + 6.5; p.y += .12; this.takeOff(ev); ev.push('jump'); } }
       else { this.vy = Math.max(-25, was - 17 * dt); p.y = ny; this.takeOff(ev); }
     } else if (ny <= gy) { p.y = gy; this.land(ev); this.vy = 0; }
     else p.y = ny;
     const nose = Math.atan2(snowAt(p.x + fx * .7, p.z + fz * .7) - snowAt(p.x - fx * .7, p.z - fz * .7), 1.4);
     this.pitch += ((this.grounded ? -nose : Math.max(-.35, Math.min(.35, -this.vy * .025))) - this.pitch) * Math.min(1, dt * 12);
-    for (const r of RAILS) { const l = local(r.run, p.x, p.z), u = l.u - r.u; if (u < 0 || u > r.len - 2 || Math.abs(l.w - r.w) > 1 || this.vx * r.run.dx + this.vz * r.run.dz < 3) continue; const y = railY(r, l.u); if (p.y < y + .35 && p.y > y - 1.2 && this.vy < 2) { if (!this.grounded) this.land(ev, true); if (this.down > 0) break; this.rail = r; this.grounded = false; this.railT = 0; ev.push('grind'); break; } }
+    for (const r of RAILS) { const l = local(r.run, p.x, p.z), u = l.u - r.u; if (u < 0 || u > r.len - 2 || Math.abs(l.w - r.w) > 1 || this.vx * r.run.dx + this.vz * r.run.dz < 3) continue; const y = railY(r, l.u); if (p.y < y + .35 && p.y > y - 1.2 && this.vy < 2) { if (!this.grounded) this.land(ev, true); if (this.down > 0) break; this.rail = r; this.grounded = false; this.railT = this.brake = this.slide = this.skid = 0; ev.push('grind'); break; } }
     return ev;
   }
   grind(dt, c, ev) {
@@ -111,7 +127,7 @@ export class Boarder {
     if (c.jump || u > r.u + r.len) { this.rail = null; this.air = 0; this.vy = c.jump ? 6 : 1.5; this.spin = 0; if (this.railT > .4) { const n = Math.round(this.railT * 90); ev.push({ trick: 'Rail slide', pts: n }); } if (c.jump) ev.push('jump'); }
     return ev;
   }
-  takeOff(ev) { this.grounded = false; this.air = 0; this.spin = this.flip = 0; }
+  takeOff(ev) { this.grounded = false; this.air = 0; this.spin = this.flip = this.brake = this.slide = this.skid = 0; this.carried = true; }
   land(ev, rail) {
     const half = Math.round(this.spin / PI), turns = Math.round(this.flip / TAU), off = Math.abs(this.spin - half * PI), flipOff = Math.abs(this.flip - turns * TAU);
     this.grounded = true;
@@ -123,6 +139,6 @@ export class Boarder {
     }
     if (half % 2) this.yaw += PI; this.spin = this.flip = 0; this.grab = false; ev.push('land');
   }
-  wipe(ev) { if (this.down > 0) return; this.down = 1.1; this.grounded = true; this.rail = null; this.grab = false; this.vx *= .5; this.vz *= .5; this.vy = 0; ev.push('wipe'); }
+  wipe(ev) { if (this.down > 0) return; this.down = 1.1; this.grounded = true; this.rail = null; this.grab = false; this.brake = this.slide = this.skid = this.edge = 0; this.vx *= .5; this.vz *= .5; this.vy = 0; ev.push('wipe'); }
   keep() { const r = Math.hypot(this.pos.x, this.pos.z); if (r > EDGE) { this.pos.x *= EDGE / r; this.pos.z *= EDGE / r; this.vx *= .5; this.vz *= .5; } }
 }
