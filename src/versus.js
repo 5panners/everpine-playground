@@ -19,6 +19,9 @@ const KEYS = [
 ];
 const ALL = new Set(KEYS.flatMap(k => Object.values(k).flat()));
 export const LABELS = [{ move: 'WASD', jump: 'Space', act: 'E', back: 'R' }, { move: 'Arrows', jump: 'Enter', act: '/', back: '.' }];
+const PAD = { move: 'Left stick', jump: 'A', act: 'X', back: 'Y', pad: true };
+// two controllers: one each. One controller: it is player two's, and player one has the keyboard.
+const padFor = i => { const pads = [...(navigator.getGamepads?.() || [])].filter(Boolean); return pads.length > 1 ? pads[i] : i === 1 ? pads[0] : null; };
 
 // ---------- the games ----------
 // Each has setup(v), update(v, dt, live), cam(v, p, dt), hud(v, p) and, once decided, sets v.result.
@@ -26,7 +29,7 @@ const climb = {
   name: 'Tree climb', blurb: 'First to the star wins.', help: k => `${k.move} move, ${k.jump} jump, ${k.back} back to lantern`,
   setup(v) {
     v.h.clearBells(); const L = v.h.L(), side = V(Math.cos(L.startYaw), 0, -Math.sin(L.startYaw));
-    for (const p of v.players) { p.body = new Player(); p.body.reset(L.start.clone().addScaledVector(side, p.i ? -1.3 : 1.3), L.startYaw); Object.assign(p, { from: -1, check: 0, best: 0, bells: 0 }); p.look(p.body.pos, L.startYaw, .22); }
+    for (const p of v.players) { p.body = new Player(); p.shadow = v.add(v.h.blob.clone()); p.shadow.material = v.h.blob.material.clone(); p.body.reset(L.start.clone().addScaledVector(side, p.i ? -1.3 : 1.3), L.startYaw); Object.assign(p, { from: -1, check: 0, best: 0, bells: 0 }); p.look(p.body.pos, L.startYaw, .4); }
   },
   update(v, dt, live) {
     const L = v.h.L(), world = v.h.world;
@@ -42,6 +45,9 @@ const climb = {
       if (b.grounded && on && on.step >= 0) { p.from = on.step; for (let i = p.check + 1; i < L.checks.length; i++) if (on.step >= L.checks[i].step) { p.check = i; v.say(p, 'Lantern lit'); v.h.audio.play('check'); } if (on.step === L.steps.length - 1 && !v.result) v.win(p.i, 'reached the star'); }
       else if (b.grounded && !on) p.from = -1;
       p.best = Math.max(p.best, b.pos.y - L.start.y);
+      // a shadow underneath shows where you will land
+      const gy = world.down(b.cands, b.pos.x, b.pos.y + .3, b.pos.z, 3) ?? world.down(world.near(b.pos.x, b.pos.y - 9, b.pos.z, 10, []), b.pos.x, b.pos.y + .2, b.pos.z, 18);
+      p.shadow.visible = gy !== null; if (gy !== null) { const h = b.pos.y - gy; p.shadow.position.set(b.pos.x, gy + .03, b.pos.z); p.shadow.scale.setScalar(.45 + Math.min(.35, h * .06)); p.shadow.material.uniforms.a.value = b.grounded ? .34 : .55; }
       p.ch.root.position.copy(b.pos); const sp = Math.hypot(b.vel.x, b.vel.z);
       p.ch.update(dt, { speed: b.mantle ? 0 : sp, grounded: b.grounded || b.coyote > .06, vy: b.vel.y, mantle: !!b.mantle, yaw: b.yaw, wind: b.inWind });
     }
@@ -50,14 +56,14 @@ const climb = {
   cam(v, p, dt) {
     const L = v.h.L(), b = p.body, n = L.steps[p.from + 1]; let yaw = null;
     if (n && b.grounded && v.t - p.cv.lookT > 1.5) { const e = n.mv ? V().copy(n.mvLocal).applyMatrix4(n.mv.mat) : n.way.length ? n.enter : n.enter.clone().lerp(n.exit, .5); if (Math.hypot(e.x - b.pos.x, e.z - b.pos.z) > 1.4) yaw = Math.atan2(e.x - b.pos.x, e.z - b.pos.z); }
-    p.follow(V().copy(b.pos).setY(b.pos.y + 1.2), yaw, .28, 7, dt, 2);
+    p.follow(V().copy(b.pos).setY(b.pos.y + 1.2), yaw, .42, 7.5, dt, 2); // looking down a little, to judge the landing
   },
   hud: (v, p) => [`${Math.max(0, Math.round(p.body.pos.y - v.h.L().start.y))} m`, `${p.bells} ${p.bells === 1 ? 'bell' : 'bells'}${p.check ? `  ·  Lantern ${p.check}` : ''}`],
   cleanup(v) { v.h.clearBells(); },
 };
 
 const board = {
-  name: 'Snowboarding', blurb: 'Best trick score by the bottom of the run.', help: k => `${k.move}: carve, up to speed up, down to brake. ${k.jump} to jump and grab`,
+  name: 'Snowboarding', blurb: 'Best trick score by the bottom of the run.', help: k => `${k.pad ? 'Left stick carves, RT speeds up, LT brakes' : `${k.move}: carve, up to speed up, down to brake`}. ${k.jump} to jump and grab`,
   setup(v) {
     this.run = ((this.run ?? -1) + 1) % RUNS.length; const run = RUNS[this.run];
     for (const p of v.players) {
@@ -68,7 +74,7 @@ const board = {
   update(v, dt, live) {
     for (const p of v.players) {
       const r = p.rider, q = p.pad;
-      const ev = !live ? [] : r.update(dt, p.end ? { turn: 0, gas: -1, jump: false, hold: false } : { turn: q.x, gas: -q.y, jump: q.jump, hold: q.hold });
+      const ev = !live ? [] : r.update(dt, p.end ? { turn: 0, gas: -1, jump: false, hold: false } : { turn: q.x, gas: q.brake ? -1 : q.gas ? 1 : -q.y, jump: q.jump, hold: q.hold });
       for (const e of ev) {
         if (e === 'jump') v.h.audio.play('jump'); else if (e === 'land') { v.h.audio.play('land', .8); v.h.fx.puff(r.pos, 10, 3, .24); } else if (e === 'bump') v.h.audio.play('hard'); else if (e === 'grind') v.h.audio.play('grind');
         else if (e === 'wipe') { v.h.audio.play('poof'); v.h.fx.puff(r.pos, 40, 6, .7, '#ffffff', 3); v.say(p, 'Wipeout!'); } else if (e.trick) { v.say(p, `${e.trick}  +${e.pts}`); v.h.audio.play('trick'); }
@@ -85,7 +91,7 @@ const board = {
 };
 
 const race = {
-  name: 'Snowmobile Grand Prix', blurb: `${LAPS} laps, drifting, boosts and pickups.`, help: k => `${k.move} steer, hold ${k.jump} to drift, ${k.act} uses your item`, ownCount: true,
+  name: 'Snowmobile Grand Prix', blurb: `${LAPS} laps, drifting, boosts and pickups.`, help: k => `${k.pad ? 'RT accelerates, LT brakes, left stick steers' : `${k.move}: up to accelerate, down to brake`}. Hold ${k.jump} to drift, ${k.act} uses your item`, ownCount: true,
   setup(v) {
     const gp = v.h.gp, sleds = v.h.rides.list.filter(x => x.gp !== undefined); gp.leave(); for (const s of sleds) v.h.rides.park(s);
     gp.enter(sleds[0]); sleds[0].rider = 'me'; gp.start(0, sleds[1]); this.after = 0;
@@ -96,7 +102,7 @@ const race = {
     for (const p of v.players) {
       const r = p.r, s = r.v, q = p.pad; if (v.paused) continue;
       if (q.act) gp.use(r);
-      const ev = gp.drive(dt, r.done ? { turn: 0, brake: true, hold: false } : { turn: q.x, brake: q.y > .6, hold: q.hold }, r);
+      const ev = gp.drive(dt, r.done ? { turn: 0, gas: 0, brake: Math.abs(s.speed) > 1 && s.speed > 0, hold: false } : { turn: q.x, gas: q.gas ? 1 : 0, brake: q.brake, hold: q.hold }, r);
       for (const e of ev) { if (e === 'jump') v.h.audio.play('jump'); else if (e === 'land') { if (r.trick) { r.trick = false; r.boost = Math.max(r.boost, .9); v.h.audio.play('trick'); } v.h.audio.play('land', 1); v.h.fx.puff(s.pos, 18, 4, .5, '#ffffff', 2); p.cv.shake = .3; } else if (e === 'hit') { v.h.audio.play('hit'); p.cv.shake = .3; } }
       v.h.sledSnow(s, dt, p.i);
       v.h.seat(p.ch.root, s); p.ch.root.rotation.y = s.mesh.rotation.y; p.ch.update(dt, { ride: true, speed: 0, grounded: true, vy: 0, yaw: s.mesh.rotation.y }); p.ch.root.rotation.y = s.mesh.rotation.y;
@@ -111,7 +117,9 @@ const race = {
     p.follow(V().copy(s.pos).setY(s.pos.y + 1.25), v.t - p.cv.lookT > .8 ? to : null, .25, 7.5, dt, 5); p.fov += ((p.r.boost > 0 ? 70 : 58) - p.fov) * damp(5, dt);
   },
   hud(v, p) { const gp = v.h.gp, r = p.r, o = v.players[1 - p.i].r, ahead = r.done || o.done ? r.done && (!o.done || r.done <= o.done) : r.total >= o.total; return [gp.phase === 'count' ? 'Ready' : ahead ? '1st' : '2nd', `Lap ${Math.min(r.lap, LAPS)}/${LAPS}  ${raceTime(r.done || (gp.phase === 'count' ? 0 : gp.t))}`]; },
-  item: p => p.r.item ? ITEMS[p.r.item][0] : '',
+  item: p => p.r.item && ITEMS[p.r.item],
+  effect: p => p.r.rocket > 0 ? { label: 'Rocket', v: p.r.rocket / 2.2, c: '#ff8a3a', kind: 'rocket' } : p.r.star > 0 ? { label: 'Star', v: p.r.star / 4.5, c: '#ffd35e', kind: 'star' } : p.r.stun > 0 ? { label: 'Spun out', v: p.r.stun / 1.2, c: '#8fd0ff', kind: 'hit' } : p.r.boost > 0 ? { label: 'Boost', v: p.r.boost / 1.5, c: '#6fd0ff', kind: 'boost' } : null,
+  news: p => [p.r.noteN, p.r.note],
   meter: p => p.r.drift ? { v: p.r.charge / TIERS[0][0], c: TIERS.find(t => p.r.charge >= t[0])[2] } : null,
   map: true,
   cleanup(v) { v.h.gp.leave(); },
@@ -199,8 +207,8 @@ export class Versus {
     const [a, b] = this.h.chars();
     this.players = [a, b].map((c, i) => this.player(i, c));
     Object.assign(this, { t: 0, count: game.ownCount ? 0 : 3.4, result: null, over: false, paused: false, endT: 0, cd: 9 }); this.keys.clear(); this.hit.clear();
-    game.setup(this);
-    for (const i of [0, 1]) { const k = LABELS[i], el = $('vs' + i); el.querySelector('.vs-name').textContent = NAMES[i]; el.querySelector('.vs-help').textContent = game.help(k); el.querySelector('.vs-help').style.opacity = 1; el.querySelector('.vs-say').textContent = ''; }
+    game.setup(this); for (const p of this.players) p.newsN = 0;
+    for (const i of [0, 1]) { const el = $('vs' + i); el.querySelector('.vs-name').textContent = NAMES[i]; el.querySelector('.vs-help').style.opacity = 1; el.querySelector('.vs-say').textContent = ''; }
     $('vs-map').hidden = !game.map; $('vs').classList.add('on'); $('vspause').classList.remove('on'); $('vsend').classList.remove('on');
     for (const p of this.players) game.cam(this, p, 1);
     this.update(1 / 60);
@@ -237,16 +245,15 @@ export class Versus {
   }
   // keys and controllers into one little pad per player
   input(dt, frozen) {
-    const pads = [...(navigator.getGamepads?.() || [])].filter(Boolean), dz = x => Math.abs(x) < .18 ? 0 : x;
+    const dz = x => Math.abs(x) < .18 ? 0 : x;
     for (const p of this.players) {
       const k = KEYS[p.i], held = n => k[n].some(c => this.keys.has(c)), tap = n => k[n].some(c => this.hit.has(c));
-      // two controllers: one each. One controller: it is player two's, and player one has the keyboard.
-      const g = pads.length > 1 ? pads[p.i] : p.i === 1 ? pads[0] : null, was = this.padWas[p.i], b = n => !!g?.buttons[n]?.pressed, edge = n => b(n) && !was[n];
+      const g = padFor(p.i), was = this.padWas[p.i], b = n => !!g?.buttons[n]?.pressed, edge = n => b(n) && !was[n];
       let x = held('right') - held('left'), y = held('down') - held('up');
       if (g && (dz(g.axes[0]) || dz(g.axes[1]))) { x = dz(g.axes[0]); y = dz(g.axes[1]); }
       const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
       const look = (held('lookR') - held('lookL')) * 2.2 + (g ? dz(g.axes[2] || 0) * 3 : 0); if (look && !frozen) { p.cv.yaw -= look * dt; p.cv.lookT = this.t; }
-      Object.assign(p.pad, { x, y, jump: tap('jump') || edge(0), hold: held('jump') || b(0), act: tap('act') || edge(2) || edge(4), actHold: held('act') || b(2), back: tap('back') || edge(3), run: held('run') || b(7) || b(1) });
+      Object.assign(p.pad, { x, y, jump: tap('jump') || edge(0), hold: held('jump') || b(0), act: tap('act') || edge(2) || edge(4), actHold: held('act') || b(2), back: tap('back') || edge(3), run: held('run') || b(7) || b(1), gas: y < -.25 || b(7), brake: y > .6 || b(6) });
       if (edge(9) && !this.paused && !this.over) this.pause(true);
       if (g) g.buttons.forEach((q, n) => was[n] = q.pressed);
     }
@@ -270,8 +277,10 @@ export class Versus {
     const g = this.game;
     for (const p of this.players) {
       const el = $('vs' + p.i), [big, small] = g.hud(this, p), set = (c, t) => { const n = el.querySelector(c); if (n.textContent !== t) n.textContent = t; };
-      set('.vs-big', big); set('.vs-sub', small); if (this.t > p.sayT) set('.vs-say', ''); if (this.t > 8) el.querySelector('.vs-help').style.opacity = 0;
-      const item = g.item?.(p) || '', box = el.querySelector('.vs-item'); box.hidden = !item; set('.vs-item', item);
+      const keys = padFor(p.i) ? PAD : LABELS[p.i]; set('.vs-big', big); set('.vs-sub', small); set('.vs-help', g.help(keys)); if (this.t > p.sayT) set('.vs-say', ''); if (this.t > 8) el.querySelector('.vs-help').style.opacity = 0;
+      const item = g.item?.(p), box = el.querySelector('.vs-item'); box.hidden = !item; if (item) { set('.vs-item b', item[0]); set('.vs-item span', item[1]); set('.vs-item kbd', `Press ${keys.act}`); }
+      const e = g.effect?.(p), bar = el.querySelector('.vs-fx'); bar.hidden = !e; if (e) { set('.vs-fx span', e.label); bar.querySelector('i').style.cssText = `width:${clamp(e.v, 0, 1) * 100}%;background:${e.c}`; } el.dataset.fx = e?.kind || '';
+      const n = g.news?.(p); if (n && n[0] !== p.newsN) { p.newsN = n[0]; if (n[1]) this.say(p, n[1]); }
       for (const [c, fn] of [['.vs-bar', g.meter], ['.vs-strain', g.strain]]) { const m = fn?.(p), bar = el.querySelector(c); bar.style.opacity = m ? 1 : 0; if (m) bar.firstChild.style.cssText = `width:${clamp(m.v, 0, 1) * 100}%;background:${m.c}`; }
     }
     if (g.map) this.h.drawMap(this.map, this.players.map(p => [p.r.v.pos, COLS[p.i]]));

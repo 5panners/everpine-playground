@@ -44,10 +44,14 @@ export class Rides {
   drive(v, dt, c) {
     if (v.type !== 'sled') { const e = fly(v, dt, c, this.world, this.keepOut, this.near); this.place(v); return e; }
     const ev = [], p = v.pos, ice = v.grounded && onIce(p.x, p.z), top = c.top ?? (c.boost ? 25 : 16); // the race sets its own limits
-    if (v.grounded) {
-      const was = v.speed;
-      if (c.gas > .1) v.speed += (v.speed < 0 ? 30 : c.boost ? (c.race ? 34 : 20) : 13) * dt * c.gas; else if (c.gas < -.1) v.speed += (v.speed > 0 ? 28 : 8) * dt * c.gas; else v.speed -= v.speed * Math.min(1, dt * (ice ? .2 : .9));
-      if (c.race && c.gas > 0) v.speed = Math.min(v.speed, Math.max(was, top)); // racers hold their top speed exactly
+    if (v.grounded && c.race) {
+      // engine pull fades toward top speed, brakes bite, and a closed throttle coasts down on drag
+      if (c.gas > .1) v.speed += v.speed < 0 ? 24 * dt : (c.boost ? 32 : 14) * Math.max(0, Math.min(1, (top - v.speed) / (top * .3))) * c.gas * dt;
+      else if (c.gas < -.1) v.speed = v.speed > 0 ? Math.max(0, v.speed - (ice ? 9 : 21) * dt) : Math.max(-6, v.speed - 7 * dt);
+      else v.speed -= Math.sign(v.speed) * Math.min(Math.abs(v.speed), (2.2 + .006 * v.speed * v.speed) * dt);
+      if (v.speed > top) v.speed -= (v.speed - top) * Math.min(1, dt * 2);
+    } else if (v.grounded) {
+      if (c.gas > .1) v.speed += (v.speed < 0 ? 30 : c.boost ? 20 : 13) * dt * c.gas; else if (c.gas < -.1) v.speed += (v.speed > 0 ? 28 : 8) * dt * c.gas; else v.speed -= v.speed * Math.min(1, dt * (ice ? .2 : .9));
       v.speed -= v.speed > top ? (v.speed - top) * Math.min(1, dt * 2) : 0; v.speed = Math.max(-6, v.speed);
     }
     v.yaw -= c.turn * (c.rate ?? 1.9) * dt * Math.max(-1, Math.min(1, v.speed / 5)) * (v.grounded ? 1 : .5);

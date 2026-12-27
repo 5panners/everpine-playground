@@ -26,10 +26,11 @@ const moved = async (keys, read, n = 30) => { const a = await ev(read); for (con
 // Grand Prix
 await start('race');
 const sleds = () => __game.versus.players.map(p => [p.r.v.pos.x, p.r.v.pos.z]);
-let d = await moved(['KeyW'], sleds); ok('race: both sleds drive by themselves or on keys', d[0] > 3 && d[1] > 3, d.map(x => x.toFixed(1)).join(' '));
+let d = await moved(['KeyW', 'ArrowUp'], sleds); ok('race: both sleds accelerate on keys', d[0] > 3 && d[1] > 3, d.map(x => x.toFixed(1)).join(' '));
 // put each on autopilot and drive to the flag
 const race = await ev(async () => {
   const gp = __game.gp, v = __game.versus, pts = __game.PTS, L = pts.length, keys = [['KeyA', 'KeyD'], ['ArrowLeft', 'ArrowRight']]; let n = 0, jumps = 0;
+  dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' })); dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowUp' }));
   while (!v.over && n++ < 9000) {
     v.players.forEach((p, i) => { const s = p.r.v; let best = 0, bd = 1e9; for (let j = 0; j < L; j++) { const q = Math.hypot(pts[j].x - s.pos.x, pts[j].z - s.pos.z); if (q < bd) { bd = q; best = j; } } const t = pts[(best + (i ? 11 : 14)) % L], e = Math.atan2(t.x - s.pos.x, t.z - s.pos.z) - s.yaw, a = Math.atan2(Math.sin(e), Math.cos(e));
       for (const [k, on] of [[keys[i][0], a > .08], [keys[i][1], a < -.08]]) dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code: k })); });
@@ -39,6 +40,20 @@ const race = await ev(async () => {
 });
 ok('race: both run four laps and there is a winner', race.over && race.res && race.t.some(x => x > 0) && Math.max(...race.laps) >= 4, JSON.stringify(race));
 ok('race: the end card shows', await isOn('vsend'), await ev(() => document.getElementById('vs-title').textContent));
+
+// brakes, throttle and a power-up you can see
+await start('race');
+const spd = () => __game.versus.players.map(p => p.r.v.speed);
+await steps(30); ok('race: no throttle, no go', (await ev(spd)).every(x => Math.abs(x) < 1));
+await page.keyboard.down('KeyW'); await steps(45); await page.keyboard.up('KeyW'); const fast = (await ev(spd))[0];
+await page.keyboard.down('KeyS'); await steps(15); await page.keyboard.up('KeyS'); const slow = (await ev(spd))[0];
+ok('race: accelerates and brakes', fast > 10 && slow < fast - 7, `${fast.toFixed(1)} -> ${slow.toFixed(1)}`);
+await ev(() => { const r = __game.gp.me; r.item = 'rocket'; __game.step(.033); });
+ok('race: holding a power-up is shown with its button', await ev(() => { const b = document.querySelector('#vs0 .vs-item'); return !b.hidden && /Rocket/.test(b.textContent) && /Press E/.test(b.textContent) && document.querySelector('#vs1 .vs-item').hidden; }));
+await ev(() => __game.render()); if (process.argv[2]) await page.screenshot({ path: process.argv[2] + '/item.png' });
+await page.keyboard.press('KeyE'); await steps(3);
+ok('race: using it is shown too', await ev(() => { const v = document.getElementById('vs0'); return v.querySelector('.vs-item').hidden && v.dataset.fx === 'rocket' && !v.querySelector('.vs-fx').hidden && /Rocket boost/.test(v.querySelector('.vs-say').textContent); }));
+await ev(() => __game.render()); if (process.argv[2]) await page.screenshot({ path: process.argv[2] + '/used.png' });
 
 // Tree climb
 await start('climb');
@@ -51,6 +66,12 @@ ok('climb: a bell is collected once, by whoever gets there', await ev(() => { co
 await ev(() => { const v = __game.versus, p = v.players[1], L = v.h.L(), s = L.steps.at(-1); p.body.reset(s.enter.clone().setY(s.enter.y + .5), 0); });
 await steps(150);
 ok('climb: reaching the star wins', await ev(() => __game.versus.result?.i === 1), await ev(() => JSON.stringify(__game.versus.result)));
+
+await start('climb');
+const sunk = await ev(() => { const v = __game.versus, L = v.h.L(), bad = [];
+  for (const s of L.steps) { if (s.mv || s.bounce || s.wind) continue; v.players.forEach(p => p.body.reset(s.enter.clone().setY(s.enter.y + .6), 0)); for (let i = 0; i < 24; i++) __game.step(.033); if (v.players.some(p => p.body.pos.y < s.enter.y - .8)) bad.push(`${s.i} ${s.name}`); v.result = null; v.over = false; }
+  return bad; });
+ok('climb: both players can stand on every fixed platform, bottom to top', !sunk.length, sunk.join(', '));
 
 // Snowboarding
 await start('board');
@@ -85,6 +106,13 @@ await ev(() => { window.pads = [0, 1].map(() => ({ connected: true, axes: [0, 0,
 await steps(3);
 let a = await ev(bodies); await ev(() => window.pads[1].axes[1] = -1); await steps(20); await ev(() => window.pads[1].axes[1] = 0); let b = await ev(bodies);
 ok('second controller drives player two', Math.hypot(b[1][0] - a[1][0], b[1][1] - a[1][1]) > 1 && Math.hypot(b[0][0] - a[0][0], b[0][1] - a[0][1]) < .3);
+await start('race'); await ev(() => { __game.versus.players.forEach(p => p.r.item = 'star'); }); await steps(3);
+const prompts = () => [0, 1].map(i => [document.querySelector(`#vs${i} .vs-item kbd`).textContent, document.querySelector(`#vs${i} .vs-help`).textContent]);
+let pr = await ev(prompts); ok('two controllers: both halves name controller buttons', pr.every(x => x[0] === 'Press X' && /RT accelerates/.test(x[1])), pr.map(x => x[0]).join(' / '));
+await ev(() => window.pads.shift()); await steps(3); pr = await ev(prompts);
+ok('one controller: player two sees its buttons, player one the keys', pr[0][0] === 'Press E' && pr[1][0] === 'Press X', pr.map(x => x[0]).join(' / '));
+await ev(() => __game.vsMenu()); await steps(3); ok('the menu leads with the controller', await ev(() => /^Left stick/.test(document.getElementById('vs-note').textContent)));
+await ev(() => __game.vsStart('climb')); await steps(110);
 await ev(() => navigator.getGamepads = () => []);
 await ev(() => __game.render());
 await page.setViewportSize({ width: 600, height: 800 }); await steps(3); await ev(() => __game.render());

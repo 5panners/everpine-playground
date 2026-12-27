@@ -65,7 +65,7 @@ Level 1's route is `REGIONS` in `src/level.js`; levels 2 and 3 are in `src/level
 - Friends see each other riding. Each player has their own presents to unwrap.
 
 ## Everything else to play
-- **Snowmobile Grand Prix:** a four-lap circuit of about 610 m behind the tree (roughly 100 seconds a race), from the title screen, the pause menu, or by riding over. Steer, hold Jump through a corner to drift and let go for a boost, hit the boost pads and jumps, and drive through presents for a rocket, snowball or star. Alone you race Rusty the elf; with a friend on the other race sled, one press starts you both.
+- **Snowmobile Grand Prix:** a four-lap circuit of about 610 m behind the tree (roughly 100 seconds a race), from the title screen, the pause menu, or by riding over. Up accelerates, down brakes (touch screens hold the throttle for you), and the sled turns heavier at speed. Hold Jump through a corner to drift and let go for a boost, hit the boost pads and jumps, and drive through presents for a rocket, snowball or star. A held item shows on screen with its button and floats over the sled; using it shows a banner, a coloured screen edge and a countdown bar. Alone you race Rusty the elf; with a friend on the other race sled, one press starts you both.
 - **Microlight and balloon:** E to board, Space up, Shift down, F drops a present you can unwrap on foot.
 - **Ice fishing:** follow the signpost to the frozen lake. Hold to reel, let go when the fish pulls.
 - **Playground:** swings, slide, seesaw and roundabout, by the other signpost.

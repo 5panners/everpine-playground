@@ -242,7 +242,9 @@ function raceAction() {
 function raceRide(dt) {
   const v = G.ride, raw = G.raw || { x: 0, y: 0 }, held = !G.paused && (keys.has('j') || !!touch.held || !!G.padA); inp.jump = false; gp.inputHeld = held;
   if (G.paused && !net) return;
-  const ev = gp.drive(dt, { turn: G.paused ? 0 : gp.auto ?? raw.x, brake: !G.paused && raw.y > .6, hold: held });
+  // touch screens hold the throttle for you; keys and pads drive it themselves
+  const gas = gp.auto != null || TOUCH && menus.mode !== 'pad' || raw.y < -.25 || G.padRT ? 1 : 0;
+  const ev = gp.drive(dt, { turn: G.paused ? 0 : gp.auto ?? raw.x, gas: G.paused ? 0 : gas, brake: !G.paused && (raw.y > .6 || !!G.padLT), hold: held });
   for (const e of ev) { if (e === 'jump') audio.play('jump'); else if (e === 'land') { const trick = gp.me.trick; gp.me.trick = false; if (trick) { gp.me.boost = Math.max(gp.me.boost, .9); audio.play('trick'); } audio.play('land', 1); fx.puff(v.pos, 22, 4, .5, '#ffffff', 2); cv.shake = .3; } else if ((e === 'bump' || e === 'hit') && G.now - (G.bt || 0) > .5) { G.bt = G.now; audio.play(e === 'hit' ? 'hit' : 'hard'); cv.shake = .25; } }
   me.pos.copy(v.pos); me.vel.set(v.vx, 0, v.vz); me.yaw = v.yaw; me.grounded = true; me.on = null; me.inWind = false; G.peak = me.pos.y; G.from = -1;
   const sp = Math.hypot(v.vx, v.vz); audio.engine(Math.min(1, sp / 27)); sledSnow(v, dt);
@@ -268,7 +270,10 @@ function raceHud() {
   $('back').hidden = false; if ($('back').textContent[0] !== 'L') $('back').textContent = `Leave race (${hint('R', 'R', 'Y')})`; $('t-jump').textContent = 'Drift'; $('t-check').hidden = false;
   $('gp-place').textContent = gp.phase === 'grid' ? 'Ready' : gp.rival ? ['1st', '2nd'][n - 1] : 'Solo'; $('gp-lap').textContent = `Lap ${Math.min(m.lap, LAPS)}/${LAPS}`; $('gp-time').textContent = raceTime(m.done || (gp.phase === 'run' ? gp.t : 0));
   $('gp-best').textContent = gp.record.lap ? `Best lap ${raceTime(gp.record.lap)}` : '';
-  const it = m.item ? ITEMS[m.item] : null; $('gp-item').classList.toggle('full', !!it); if ($('gp-icon').textContent !== (it?.[0] || '')) $('gp-icon').textContent = it?.[0] || '';
+  const fx2 = m.rocket > 0 ? ['Rocket', m.rocket / 2.2, '#ff8a3a', 'rocket'] : m.star > 0 ? ['Star', m.star / 4.5, '#ffd35e', 'star'] : m.stun > 0 ? ['Spun out', m.stun / 1.2, '#8fd0ff', 'hit'] : m.boost > 0 ? ['Boost', m.boost / 1.5, '#6fd0ff', 'boost'] : null;
+  $('gp').dataset.fx = fx2?.[3] || ''; $('gp-fx').hidden = !fx2; if (fx2) { $('gp-fx').firstChild.textContent = fx2[0]; $('gp-fx').querySelector('i').style.cssText = `width:${Math.min(1, fx2[1]) * 100}%;background:${fx2[2]}`; }
+  if (m.note !== G.note) { G.note = m.note; G.noteAt = G.now; } $('gp-say').textContent = G.now - G.noteAt < 2.2 ? m.note : '';
+  const it = m.item ? ITEMS[m.item] : null; $('gp-item').classList.toggle('full', !!it); $('gp-item').dataset.label = it ? `${it[1]}  ·  ${hint('tap Use', 'press E', 'press LB')}` : ''; if ($('gp-icon').textContent !== (it?.[0] || '')) $('gp-icon').textContent = it?.[0] || '';
   const tier = TIERS.find(t => m.charge >= t[0]); $('gp-charge').style.opacity = m.drift ? 1 : 0; $('gp-charge').firstChild.style.cssText = `width:${Math.min(100, m.charge / TIERS[0][0] * 100)}%;background:${tier[2]}`;
   const r = gp.rival, rp = r?.remote ? r.remote.pos : r?.v?.pos, dots = [[PTS[START], '#14101a', 5]]; if (rp) dots.push([rp, r.remote ? '#c98bff' : '#4fbf7a', 8]); dots.push([gp.me.v.pos, gp.me.v.gp ? '#2f7de0' : '#e2304a', 10]); drawTrack(gpMap, dots);
 }
@@ -392,7 +397,10 @@ const menus = new Menus({
   onPad: () => { G.hintKey = null; if (G.mode) modeline(); },
 });
 // the right words for whatever is in the player's hands
-const hint = (touchText, keyText, padText) => menus.mode === 'pad' ? padText : TOUCH ? touchText : keyText;
+// a controller wins: if one is plugged in, every prompt names its buttons, whatever was touched last
+const padOn = () => menus.mode === 'pad' || [...(navigator.getGamepads?.() || [])].some(Boolean);
+const hint = (touchText, keyText, padText) => padOn() ? padText : TOUCH ? touchText : keyText;
+for (const n of ['gamepadconnected', 'gamepaddisconnected']) addEventListener(n, () => { G.hintKey = null; if (G.mode) modeline(); vsNote(); });
 for (const n of ['pointerdown', 'keydown']) addEventListener(n, () => audio.start(), { once: true });
 
 // ---------- input ----------
@@ -417,11 +425,11 @@ canvas.addEventListener('touchmove', e => { e.preventDefault(); for (const t of 
 const tend = e => { for (const t of e.changedTouches) { if (t.identifier === touch.id) { touch = { id: null, x: 0, y: 0 }; $('stick').classList.remove('on'); $('nub').style.transform = ''; } if (lt && t.identifier === lt.id) lt = null; } }; canvas.addEventListener('touchend', tend); canvas.addEventListener('touchcancel', tend);
 const hold = (id, dn, up) => { $(id).addEventListener('pointerdown', e => { e.preventDefault(); dn(); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $(id).addEventListener(n, () => up?.()); }; hold('t-jump', () => { inp.jump = true; touch.held = true; }, () => touch.held = false); hold('t-check', toLantern); hold('f-act', () => fbtn.down = true, () => fbtn.down = false); $('f-leave').addEventListener('click', () => endAct()); hold('t-drop', dropPresent); hold('act', interact); hold('t-pause', () => setPause(true)); hold('t-boost', () => touch.boost = true, () => touch.boost = false);
 let pad = {}; function gamepad(dt) {
-  const g = [...(navigator.getGamepads?.() || [])].find(Boolean); G.padA = false; if (!g) return null;
+  const g = [...(navigator.getGamepads?.() || [])].find(Boolean); G.padA = G.padRT = G.padLT = false; if (!g) return null;
   const dz = v => Math.abs(v) < .16 ? 0 : v, b = i => g.buttons[i]?.pressed, busy = G.menu, on = (i, f) => { if (b(i) && !pad[i] && !busy) f(); pad[i] = b(i); };
   // while a menu is up, just remember what is held so it doesn't fire when the menu closes
   if (busy) { g.buttons.forEach((x, i) => pad[i] = x.pressed); return { x: 0, y: 0, held: false, run: false }; }
-  G.padA = b(0);
+  G.padA = b(0); G.padRT = b(7); G.padLT = b(6);
   if (G.st === 'play') {
     look(dz(g.axes[2]) * 1300 * dt, dz(g.axes[3]) * 900 * dt);
     on(0, () => inp.jump = true); on(1, () => { if (G.act?.fish) endAct(); }); on(2, () => G.ride?.gp !== undefined ? gp.use(gp.me) : G.ride && G.ride.type !== 'sled' ? dropPresent() : throwBall()); on(3, toLantern); on(4, () => G.act?.fish ? endAct() : interact()); on(8, race); on(9, () => setPause(true)); on(12, () => emote(1)); on(13, () => emote(2)); on(15, () => emote(3));
@@ -490,7 +498,7 @@ function playUpdate(dt, t) {
   const indoors = !G.ride && insideHome(S.homes, me.pos, 0); if (!indoors && !G.ride && !G.act) followRoute(dt); else { G.aim = null; G.ease = 0; }
   const air = !!G.ride && G.ride.type !== 'sled'; $('t-drop').hidden = !air || G.ride.grounded; $('t-boost').hidden = !air; $('t-boost').textContent = 'Down'; $('t-jump').textContent = air ? 'Up' : 'Jump'; $('t-check').hidden = G.mode !== 'cozy' || air;
   const act = action(), btn = $('act'); btn.hidden = !act; if (act && btn.dataset.l !== act.label) { btn.dataset.l = act.label; $('actl').textContent = act.label; }
-  if (G.hintKey !== menus.mode) { G.hintKey = menus.mode; btn.querySelector('kbd').textContent = hint('E', 'E', 'LB'); $('back').textContent = `Return to lantern (${hint('R', 'R', 'Y')})`; $('b-race').textContent = `Start race (${hint('G', 'G', 'View')})`; }
+  const hk = menus.mode + padOn(); if (G.hintKey !== hk) { G.hintKey = hk; btn.querySelector('kbd').textContent = hint('E', 'E', 'LB'); $('back').textContent = `Return to lantern (${hint('R', 'R', 'Y')})`; $('b-race').textContent = `Start race (${hint('G', 'G', 'View')})`; }
   const dist = G.ride ? Math.max(cv.dist, { sled: 7.5, plane: 11, balloon: 17 }[G.ride.type]) : G.act ? (G.act.fish ? 5.5 : G.act.ball ? 7 : 8) : indoors ? Math.min(cv.dist, 3.8) : cv.dist;
   const wantP = tmp.copy(me.pos); wantP.y += G.ride?.type === 'balloon' ? 3.6 : 1.25; const k = damp(16, dt); cv.pos.x += (wantP.x - cv.pos.x) * k; cv.pos.z += (wantP.z - cv.pos.z) * k; cv.pos.y += (wantP.y - cv.pos.y) * damp(me.grounded ? 9 : Math.abs(me.vel.y) > 16 ? 22 : 7, dt);
   if (G.done && G.now - G.doneAt < 7) { cv.yaw += dt * .5; cv.pitch += (.13 - cv.pitch) * damp(2, dt); }
@@ -560,7 +568,7 @@ function vsLight(f, c) {
   const tx = 80 / sun.shadow.mapSize.x * 8; sun.target.position.set(Math.round(f.x / tx) * tx, Math.round(f.y / tx) * tx, Math.round(f.z / tx) * tx); sun.position.copy(sun.target.position).addScaledVector(light.dir, 96); sun.target.updateMatrixWorld(); sky.position.copy(c.position);
 }
 const versus = new Versus({
-  scene, world, L: () => L, S, mat: S.mat, fx, audio, rides, gp, fishing, balance, park, seat, poseBoard, renderer, post, pr: () => maxRes() * res, light: vsLight,
+  scene, world, L: () => L, S, mat: S.mat, fx, audio, rides, gp, fishing, balance, park, seat, poseBoard, renderer, post, pr: () => maxRes() * res, light: vsLight, blob,
   clearBells: () => { got = new Set(); }, // bells are up for grabs: first one there takes each
   takeBell: pos => { let n = 0; L.bells.forEach((b, i) => { if (!got.has(i) && b.distanceToSquared(tmp.copy(pos).setY(pos.y + .65)) < 1.25) { got.add(i); n++; audio.play('bell'); fx.spark(b, 20); } }); return n; },
   sledSnow: (v, dt, i) => sledSnow(v, dt, i), count: (text, sound) => { const c = $('count'); c.textContent = text; if (sound) audio.play(sound); c.style.animation = 'none'; c.offsetWidth; c.style.animation = ''; if (sound === 'go') setTimeout(() => c.textContent = '', 900); },
@@ -568,8 +576,9 @@ const versus = new Versus({
 });
 function vsMenu() {
   versus.stop(); if (net) { net.leave(); net = null; for (const r of remotes.values()) dropRemote(r); remotes.clear(); }
-  endAct(false); dismount(false); presents.reset(); G.st = 'vsmenu'; G.paused = false; line.forEach(c => c.root.visible = true); show('vsmenu'); vsNames(); audio.start(); audio.play('ui');
+  endAct(false); dismount(false); presents.reset(); G.st = 'vsmenu'; G.paused = false; line.forEach(c => c.root.visible = true); show('vsmenu'); vsNames(); vsNote(); audio.start(); audio.play('ui');
 }
+const vsNote = () => { $('vs-note').textContent = padOn() ? 'Left stick moves, A jumps, X uses items, Start pauses. With one controller it is Player 2\'s, and Player 1 has WASD and Space.' : 'Player 1: WASD and Space. Player 2: arrows and Enter. Controllers work too.'; };
 const vsNames = () => vsPick.forEach((n, i) => $('vs-c' + i).textContent = `Player ${i + 1}: ${CAST[n].name}`);
 function vsStart(id) {
   G.st = 'versus'; setLevel(1); show(); line.forEach(c => c.root.visible = false); hero.root.visible = false; blob.visible = false; myBoard.visible = false; cam.clearViewOffset(); document.exitPointerLock?.(); document.activeElement?.blur(); versus.start(id);
