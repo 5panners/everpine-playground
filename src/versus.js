@@ -1,7 +1,7 @@
 // Two players, one screen. Each half has its own camera and controls, and plays one of the competitive games.
 import * as THREE from 'three';
 import { Player } from './physics.js';
-import { pads } from './ui.js';
+import { pads, orbit } from './ui.js';
 import { Character } from './characters.js';
 import { Boarder, boardModel, RUNS, TOP, FOOT, snowAt } from './board.js';
 import { Balance, R as BALL, FALL } from './snowball.js';
@@ -266,7 +266,7 @@ export class Versus {
       let x = held('right') - held('left'), y = held('down') - held('up');
       if (g && (dz(g.axes[0]) || dz(g.axes[1]))) { x = dz(g.axes[0]); y = dz(g.axes[1]); }
       const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-      const look = (held('lookR') - held('lookL')) * 2.2 + (g ? dz(g.axes[2] || 0) * 3 : 0); if (look && !frozen) { p.cv.yaw -= look * dt; p.cv.lookT = this.t; }
+      const turn = orbit(p.turn ||= { x: 0, y: 0 }, frozen ? 0 : g?.axes[2], 0, dt), look = (held('lookR') - held('lookL')) * 2.2 + turn.x * 2.4; if (look && !frozen) { p.cv.yaw -= look * dt; p.cv.lookT = this.t; }
       Object.assign(p.pad, { x, y, jump: tap('jump') || edge(0), hold: held('jump') || b(0), act: tap('act') || edge(2) || edge(4), actHold: held('act') || b(2), back: tap('back') || edge(3), run: held('run') || b(7) || b(1), gas: y < -.25 || b(7), brake: y > .6 || b(6) });
       if (edge(9) && !this.paused && !this.over) this.pause(true);
       if (g) g.buttons.forEach((q, n) => was[n] = q.pressed);

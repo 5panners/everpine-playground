@@ -13,6 +13,16 @@ export function anyPad() {
   };
 }
 
+// Camera orbit from the right stick. A small push turns slowly, and the turn builds up and settles instead of
+// starting and stopping dead, which is what makes people queasy. s holds the current rate, -1 to 1 each way.
+export function orbit(s, x, y, dt) {
+  for (const [k, v] of [['x', x || 0], ['y', y || 0]]) {
+    const a = Math.max(0, Math.abs(v) - .16) / .84, to = Math.sign(v) * a * a;
+    s[k] += (to - s[k]) * (1 - Math.exp(-(Math.abs(to) > Math.abs(s[k]) ? 3.5 : 10) * dt)); if (!to && Math.abs(s[k]) < .004) s[k] = 0;
+  }
+  return s;
+}
+
 export class Menus {
   // layer(): the screen or dialog that is taking input now, or null while playing
   constructor({ layer, first, back, cycle, onPad }) {

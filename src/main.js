@@ -14,7 +14,7 @@ import { Playground } from './playground.js';
 import { signpost } from './signs.js';
 import { Balance, R as BALL, FALL } from './snowball.js';
 import { Boarder, boardModel, snowAt, FOOT } from './board.js';
-import { Menus, pads, anyPad } from './ui.js';
+import { Menus, pads, anyPad, orbit } from './ui.js';
 import { Versus, GAMES } from './versus.js';
 import { Character, CAST, ACCENTS } from './characters.js';
 import { Kit, PAT } from './kit.js';
@@ -427,14 +427,14 @@ let lt = null; canvas.addEventListener('touchstart', e => { if (G.st === 'select
 canvas.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) { if (t.identifier === touch.id) { let x = (t.clientX - touch.ox) / 52, y = (t.clientY - touch.oy) / 52; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } touch.x = x; touch.y = y; touch.run = l > 1.25; $('nub').style.transform = `translate(${x * 34}px,${y * 34}px)`; } else if (lt && t.identifier === lt.id) { look(t.clientX - lt.x, t.clientY - lt.y, 2.3); lt.x = t.clientX; lt.y = t.clientY; } } }, { passive: false });
 const tend = e => { for (const t of e.changedTouches) { if (t.identifier === touch.id) { touch = { id: null, x: 0, y: 0 }; $('stick').classList.remove('on'); $('nub').style.transform = ''; } if (lt && t.identifier === lt.id) lt = null; } }; canvas.addEventListener('touchend', tend); canvas.addEventListener('touchcancel', tend);
 const hold = (id, dn, up) => { $(id).addEventListener('pointerdown', e => { e.preventDefault(); dn(); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $(id).addEventListener(n, () => up?.()); }; hold('t-jump', () => { inp.jump = true; touch.held = true; }, () => touch.held = false); hold('t-check', toLantern); hold('f-act', () => fbtn.down = true, () => fbtn.down = false); $('f-leave').addEventListener('click', () => endAct()); hold('t-drop', dropPresent); hold('act', interact); hold('t-pause', () => setPause(true)); hold('t-boost', () => touch.boost = true, () => touch.boost = false);
-let pad = {}; function gamepad(dt) {
+let pad = {}; const camTurn = { x: 0, y: 0 }; function gamepad(dt) {
   const g = anyPad(); G.padA = G.padRT = G.padLT = false; if (!g) return null;
   const dz = v => Math.abs(v) < .16 ? 0 : v, b = i => g.buttons[i]?.pressed, busy = G.menu, on = (i, f) => { if (b(i) && !pad[i] && !busy) f(); pad[i] = b(i); };
   // while a menu is up, just remember what is held so it doesn't fire when the menu closes
-  if (busy) { g.buttons.forEach((x, i) => pad[i] = x.pressed); return { x: 0, y: 0, held: false, run: false }; }
+  if (busy) { camTurn.x = camTurn.y = 0; g.buttons.forEach((x, i) => pad[i] = x.pressed); return { x: 0, y: 0, held: false, run: false }; }
   G.padA = b(0); G.padRT = b(7); G.padLT = b(6);
   if (G.st === 'play') {
-    look(dz(g.axes[2]) * 1300 * dt, dz(g.axes[3]) * 900 * dt);
+    const o = orbit(camTurn, g.axes[2], g.axes[3], dt); if (o.x || o.y) { look(o.x * 1000 * dt, o.y * 620 * dt); G.lookT = G.now; }
     on(0, () => inp.jump = true); on(1, () => { if (G.act?.fish) endAct(); }); on(2, () => G.ride?.gp !== undefined ? gp.use(gp.me) : G.ride && G.ride.type !== 'sled' ? dropPresent() : throwBall()); on(3, toLantern); on(4, () => G.act?.fish ? endAct() : interact()); on(8, race); on(9, () => setPause(true)); on(12, () => emote(1)); on(13, () => emote(2)); on(15, () => emote(3));
   }
   return { x: dz(g.axes[0]), y: dz(g.axes[1]), held: b(0), run: b(7) || b(1) || b(10) };
