@@ -14,6 +14,7 @@ import { signpost } from './signs.js';
 import { Balance, R as BALL, FALL } from './snowball.js';
 import { Boarder, boardModel, snowAt, FOOT } from './board.js';
 import { Menus, pads, anyPad, orbit } from './ui.js';
+import { guide, SOLO_KEYS } from './guide.js';
 import { Versus, GAMES } from './versus.js';
 import { Character, CAST, ACCENTS } from './characters.js';
 import { Kit, PAT } from './kit.js';
@@ -131,7 +132,7 @@ const handlers = {
     if (e.k === 'throw' && nums(e.p) && nums(e.v)) { r.ch.play(4); balls.push({ p: V(...e.p), v: V(...e.v).clampLength(0, 40), l: 4, own: o.id }); }
     else if (e.k === 'gp') { if (Number.isFinite(e.at)) gp.invited(e.at); }
     else if (e.k === 'gpf') gp.friendFinished(+e.t || 0);
-    else if (e.k === 'gpz') gp.hit();
+    else if (e.k === 'gpz') gp.hit(e.w);
     else if (e.k === 'emote') r.ch.play(clamp(e.e | 0, 1, 3));
     else if (e.k === 'race' && G.st !== 'host') countdown(e.mode === 'classic' ? 'classic' : 'cozy', o.name, clamp((+e.at || 0) - net.clock(), 200, 5000), e.lv | 0);
     else if (e.k === 'drop' && nums(e.p) && nums(e.v)) spawnDrop(V(...e.p), V(...e.v).clampLength(0, 30), Math.abs(e.t | 0) % 14);
@@ -269,7 +270,7 @@ function raceHud() {
   $('back').hidden = false; if ($('back').textContent[0] !== 'L') $('back').textContent = `Leave race (${hint('R', 'R', 'Y')})`; $('t-jump').textContent = 'Drift'; $('t-check').hidden = false;
   $('gp-place').textContent = gp.phase === 'grid' ? 'Ready' : gp.rival ? ['1st', '2nd'][n - 1] : 'Solo'; $('gp-lap').textContent = `Lap ${Math.min(m.lap, LAPS)}/${LAPS}`; $('gp-time').textContent = raceTime(m.done || (gp.phase === 'run' ? gp.t : 0));
   $('gp-best').textContent = gp.record.lap ? `Best lap ${raceTime(gp.record.lap)}` : '';
-  const fx2 = m.rocket > 0 ? ['Rocket', m.rocket / 2.2, '#ff8a3a', 'rocket'] : m.star > 0 ? ['Star', m.star / 4.5, '#ffd35e', 'star'] : m.stun > 0 ? ['Spun out', m.stun / 1.2, '#8fd0ff', 'hit'] : m.boost > 0 ? ['Boost', m.boost / 1.5, '#6fd0ff', 'boost'] : null;
+  const fx2 = m.frozen > 0 ? ['Frozen', m.frozen / 3, '#bfe6ff', 'hit'] : m.blind > 0 ? ['Blizzard', m.blind / 3.5, '#ffffff', 'blind'] : m.rocket > 0 ? ['Rocket', m.rocket / 2.2, '#ff8a3a', 'rocket'] : m.star > 0 ? ['Star', m.star / 4.5, '#ffd35e', 'star'] : m.stun > 0 ? ['Spun out', m.stun / 1.2, '#8fd0ff', 'hit'] : m.boost > 0 ? ['Boost', m.boost / 1.5, '#6fd0ff', 'boost'] : null;
   $('gp').dataset.fx = fx2?.[3] || ''; $('gp-fx').hidden = !fx2; if (fx2) { $('gp-fx').firstChild.textContent = fx2[0]; $('gp-fx').querySelector('i').style.cssText = `width:${Math.min(1, fx2[1]) * 100}%;background:${fx2[2]}`; }
   if (m.note !== G.note) { G.note = m.note; G.noteAt = G.now; } $('gp-say').textContent = G.now - G.noteAt < 2.2 ? m.note : '';
   const it = m.item ? ITEMS[m.item] : null; $('gp-item').classList.toggle('full', !!it); $('gp-item').dataset.label = it ? `${it[1]}  ·  ${hint('tap Use', 'press E', 'press LB')}` : ''; if ($('gp-icon').textContent !== (it?.[0] || '')) $('gp-icon').textContent = it?.[0] || '';
@@ -600,10 +601,27 @@ function skyTarget() {
   const near = clamp((170 - Math.hypot(cam.position.x, cam.position.z)) / 70, 0, 1); // out on the hills it stays golden
   return clamp((cam.position.y - L.start.y) / (L.topY - L.start.y), 0, 1) * near;
 }
+// the rows of the corner button guide for whatever the player is doing right now
+function guideRows() {
+  if (G.menu) return [['nav', 'Move'], ['ok', 'Select'], ['back', 'Back']];
+  if (G.st !== 'play' || G.paused || G.done) return null;
+  const a = action(), rows = [], add = (k, text) => rows.push([k, text]), prompt = () => { if (a && a.gp !== 'item') add('act', a.label); };
+  const v = G.ride, act = G.act;
+  if (v?.gp !== undefined) { add('gas', 'Accelerate'); add('brake', 'Brake'); add('move', 'Steer'); add('jump', 'Drift'); if (gp.me?.item) add('use', 'Use item'); prompt(); }
+  else if (v && v.type !== 'sled') { add('move', v.type === 'plane' ? 'Steer' : 'Drift'); add('jump', 'Up'); add('sprint', 'Down'); add('use', 'Drop present'); prompt(); add('look', 'Look'); }
+  else if (v) { add('move', 'Drive'); add('sprint', 'Boost'); add('jump', 'Jump'); add('look', 'Look'); prompt(); }
+  else if (act?.board) { add('move', 'Carve and spin'); add('jump', 'Jump and grab'); if (!padOn()) { add('gas', 'Tuck'); add('brake', 'Brake'); } prompt(); }
+  else if (act?.ball) { add('move', 'Balance'); add('jump', 'Hop'); prompt(); }
+  else if (act?.play) { const t = act.play.type; if (t === 'swing') { add('move', 'Swing higher'); add('jump', 'Leap off'); } else if (t === 'seesaw') add('jump', 'Push off'); else if (t === 'roundabout') add('move', 'Spin faster'); prompt(); add('look', 'Look'); }
+  else { add('move', 'Move'); add('jump', 'Jump'); add('sprint', 'Run'); add('look', 'Look'); prompt(); add('use', 'Snowball'); add('alt', 'Lantern'); if (net) add('race', 'Start race'); }
+  add('pause', 'Pause'); return rows;
+}
 function step(dt) {
   G.now = (G.now || 0) + dt; const t = wt(); U.uTime.value = G.now; world.tick(t); G.menu = menus.update(dt);
   // in a friends game the music comes from the big screen alone
   const hush = G.st !== 'host' && (!!net || G.st === 'select' && G.multi); audio.hush(hush); $('musnote').hidden = !hush;
+  // touch screens have their own buttons, so the guide is for controllers and keyboards
+  guide($('guide'), TOUCH && !padOn() || G.st === 'versus' && !G.menu ? null : guideRows(), padOn() ? null : SOLO_KEYS);
   if (G.st === 'play') playUpdate(dt, t); else if (G.st === 'host') hostCam(dt); else if (G.st === 'versus') { if (!G.menu) versus.update(dt); hero.root.visible = false; blob.visible = false; post.fin.uniforms.uSpeed.value = 0; } else { menuCam(dt, G.now); }
   remoteUpdate(dt); if (G.st === 'play') gp.update(dt, G.paused && !net); raceHud(); rustyUpdate(dt); circuit.animate(G.now); ballsUpdate(dt); presents.update(dt); rides.animate(dt); park.update(dt); flakes.visible = !insideHome(S.homes, cam.position, -.3); for (const m of movers) if (m.mesh) { m.mesh.matrix.copy(m.mat); m.mesh.matrixWorldNeedsUpdate = true; } S.update.forEach(f => f(G.now));
   L.bells.forEach((b, i) => { const g = got.has(i); tm.makeRotationY(G.now * 1.8 + i).setPosition(b.x, b.y + Math.sin(G.now * 2.2 + i) * .1, b.z); if (g) tm.scale(tmp.set(0, 0, 0)); bellM.setMatrixAt(i, tm); }); bellM.instanceMatrix.needsUpdate = true;

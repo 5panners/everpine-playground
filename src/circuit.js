@@ -4,14 +4,14 @@ import { Kit, PAT } from './kit.js';
 import { ground } from './terrain.js';
 
 const PI = Math.PI, TAU = PI * 2;
-export const HW = 6, LAPS = 4;
+export const HW = 6, LAPS = 2;
 const AZ = 1.9, DIST = 112, ca = Math.cos(AZ), sa = Math.sin(AZ), CX = ca * DIST, CZ = sa * DIST;
 // u runs round the tree, v away from it
 export const at = (u, v) => [CX - sa * u + ca * v, CZ + ca * u + sa * v];
-// long straights joined by a few wide sweepers, with one loop back toward the start halfway round
-const CTRL = [[-40, -33], [24, -33], [62, -21], [76, 14], [78, 83], [60, 122], [28, 127], [6, 102], [-4, 54], [-30, 39], [-56, 58], [-72, 113], [-100, 122], [-112, 91], [-100, 43], [-72, -16]];
+// out from the grid, a long sweep round behind the frozen lake, and back along the foot of the hills
+const CTRL = [[-32, -37], [0, -33], [27, -24], [47, 13], [46, 47], [76, 67], [136, 49], [177, -11], [180, -81], [164, -125], [166, -169], [193, -205], [239, -168], [249, -69], [205, 20], [143, 96], [47, 122], [-37, 134], [-102, 98], [-94, 60], [-59, 50], [-14, 58], [0, 32], [-32, 12], [-64, -8], [-52, -36]];
 const curve = new THREE.CatmullRomCurve3(CTRL.map(([u, v]) => { const [x, z] = at(u, v); return new THREE.Vector3(x, 0, z); }), true, 'centripetal');
-export const N = 838;
+export const N = 1680;
 export const LENGTH = curve.getLength(), STEP = LENGTH / N;
 export const PTS = curve.getSpacedPoints(N).slice(0, N).map((p, i, l) => ({ x: p.x, z: p.z }));
 PTS.forEach((p, i) => { const a = PTS[(i + N - 1) % N], b = PTS[(i + 1) % N], l = Math.hypot(b.x - a.x, b.z - a.z); p.tx = (b.x - a.x) / l; p.tz = (b.z - a.z) / l; p.yaw = Math.atan2(p.tx, p.tz); });
@@ -29,10 +29,10 @@ const REACH = Math.max(...PTS.map(p => Math.hypot(p.x - CX, p.z - CZ))) + HW + 6
 export const inCircuit = (x, z, m = 0) => Math.hypot(x - CX, z - CZ) < REACH + m && nearest(x, z).off < HW + 5 + m;
 // a point `side` metres left(+) or right(-) of the middle of the road
 export const lane = (i, side) => { const p = PTS[((i % N) + N) % N]; return [p.x + p.tz * side, p.z - p.tx * side]; };
-export const START = idx(.022);
+export const START = idx(.011);
 export const GRID = [-2.4, 2.4].map(side => { const i = (START - 5 + N) % N, [x, z] = lane(i, side); return [x, z, PTS[i].yaw]; });
 
-export const JUMPS = [.062, .215, .47, .635, .84].map(f => ({ i: idx(f), len: 7, h: 1.45, w: HW - 2.6 }));
+export const JUMPS = [.147, .212, .278, .379, .444, .509, .574, .64, .705, .771].map(f => ({ i: idx(f), len: 7, h: 1.45, w: HW - 2.6 }));
 export function lift(x, z) {
   if (Math.hypot(x - CX, z - CZ) > REACH) return 0;
   let h = 0;
@@ -41,8 +41,8 @@ export function lift(x, z) {
 }
 export const surface = (x, z) => ground(x, z) + lift(x, z);
 
-export const PADS = [[.1, -2.2], [.185, 2], [.3, 0], [.4, 2.4], [.56, -2], [.665, 0], [.81, 2.2], [.92, -2.4]].map(([f, side]) => { const i = idx(f), [x, z] = lane(i, side); return { x, z, i, yaw: PTS[i].yaw }; });
-export const BOXES = [.135, .26, .43, .575, .765, .885].flatMap(f => [-3.2, 0, 3.2].map(side => { const i = idx(f), [x, z] = lane(i, side); return { x, z, y: ground(x, z) + 1.05 }; }));
+export const PADS = [[.049, -2.2], [.165, 2], [.197, 0], [.245, 2.4], [.3, -2], [.33, 0], [.4, 2.2], [.46, -2.4], [.49, 0], [.53, 2], [.59, -2.2], [.62, 2.4], [.665, -2], [.7, 0], [.745, 2.2], [.8, -2.4]].map(([f, side]) => { const i = idx(f), [x, z] = lane(i, side); return { x, z, i, yaw: PTS[i].yaw }; });
+export const BOXES = [.085, .161, .228, .27, .324, .414, .48, .548, .6, .686, .74, .928].flatMap(f => [-3.2, 0, 3.2].map(side => { const i = idx(f), [x, z] = lane(i, side); return { x, z, y: ground(x, z) + 1.05 }; }));
 
 // ---------- scenery ----------
 function ribbon(k, i0, i1, a, b, rise, o, cross = 1) {
@@ -105,7 +105,7 @@ export function circuitModel(mat) {
     k.pop();
   }
   // bunting on the tight corners and floodlights round the outside
-  for (const f of [.17, .33, .53, .69, .84]) {
+  for (const f of [.08, .17, .25, .33, .42, .53, .61, .69, .76, .84, .92]) {
     const i = idx(f), [ax, az] = lane(i, HW + 2), [bx, bz] = lane(i, -(HW + 2)), ya = ground(ax, az) + 4.6, yb = ground(bx, bz) + 4.6;
     k.cyl(.12, 4.8, { ...wood, nc: 0 }, [ax, ya - 2.3, az]); k.cyl(.12, 4.8, { ...wood, nc: 0 }, [bx, yb - 2.3, bz]);
     const P = t => [ax + (bx - ax) * t, ya + (yb - ya) * t - Math.sin(t * PI) * .8, az + (bz - az) * t];
@@ -113,7 +113,7 @@ export function circuitModel(mat) {
     for (let n = 1; n < 14; n++) { const [x, y, z] = P(n / 14); k.cyl(.3, .52, nc({ c: cols[n % 5], rt: .01, seg: 3, e: .15 }), [x, y - .3, z], [PI, PTS[i].yaw, 0]); }
   }
   const lamps = [];
-  for (let f = .08; f < 1; f += .07) { const i = idx(f), [x, z] = lane(i, HW + 3.4); if (nearest(x, z).off < HW + 2) continue; const y = ground(x, z); k.cyl(.13, 4.4, nc({ nc: 0, c: '#2b3044', m: .6, r: .4 }), [x, y + 2.2, z]); k.sph(.34, nc({ c: '#ffe2a0', e: 1, p: PAT.light }), [x, y + 4.55, z]); k.cyl(.45, .24, snow, [x, y + 4.88, z]); lamps.push([x, z]); }
+  for (let f = .08; f < 1; f += .035) { const i = idx(f), [x, z] = lane(i, HW + 3.4); if (nearest(x, z).off < HW + 2) continue; const y = ground(x, z); k.cyl(.13, 4.4, nc({ nc: 0, c: '#2b3044', m: .6, r: .4 }), [x, y + 2.2, z]); k.sph(.34, nc({ c: '#ffe2a0', e: 1, p: PAT.light }), [x, y + 4.55, z]); k.cyl(.45, .24, snow, [x, y + 4.88, z]); lamps.push([x, z]); }
   const mesh = new THREE.Mesh(k.geometry(), mat); mesh.receiveShadow = true; mesh.castShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh);
   // boost pads: chevrons that run
   const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');

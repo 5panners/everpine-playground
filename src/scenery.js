@@ -73,7 +73,8 @@ export function buildScenery(scene, level, q) {
     for (const [type, f, sd] of [['plane', 13, -9], ['balloon', 14, 10]]) { let best = null; for (let i = 0; i < 60 && !best; i++) { const x = S.x + out1.x * (f + (i % 6) * 2.5) + side.x * (sd + (Math.floor(i / 6) - 3) * 3), z = S.z + out1.y * (f + (i % 6) * 2.5) + side.y * (sd + (Math.floor(i / 6) - 3) * 3); if (homes.every(h => Math.hypot(h[0] - x, h[1] - z) > 13) && doorClear(x, z, 7) && out.parking.every(p => Math.hypot(p[0] - x, p[1] - z) > 9) && Math.hypot(x - S.x - D0.x * 10 - D0.z * 13.3, z - S.z - D0.z * 10 + D0.x * 13.3) > 9) best = [x, z, Math.atan2(out1.x, out1.y), type]; } if (best) out.parking.push(best); } }
   // an open patch for the playground
   { const clear = (x, z) => Math.hypot(x, z) > 64 && homes.every(h => Math.hypot(h[0] - x, h[1] - z) > 19) && out.parking.every(p => Math.hypot(p[0] - x, p[1] - z) > 15) && lampsV.every(l => Math.hypot(l.x - x, l.z - z) > 11) && Math.hypot(x - LAKE.x, z - LAKE.z) > LAKE.r + 16 && doorClear(x, z, 12);
-    let best = null; for (let r = 22; r < 90 && !best; r += 3) for (let i = 0; i < 48 && !best; i++) { const a = sA + i / 48 * PI * 2, x = S.x + Math.cos(a) * r, z = S.z + Math.sin(a) * r; if (clear(x, z)) best = [x, z, Math.atan2(S.x - x, S.z - z)]; } out.playground = best; }
+    let best = null; for (let r = 52; r < 100 && !best; r += 3) // well clear of the crowded start
+      for (let i = 0; i < 48 && !best; i++) { const a = sA + i / 48 * PI * 2, x = S.x + Math.cos(a) * r, z = S.z + Math.sin(a) * r; if (clear(x, z)) best = [x, z, Math.atan2(S.x - x, S.z - z)]; } out.playground = best; }
   // snowboard stand, a few steps from the start
   { const p = at(-8.5, 4.5); out.boardStand = [p[0], p[2], level.startYaw + PI]; scene.add(boardPark(mat, out.boardStand)); }
   // forest

@@ -65,7 +65,7 @@ Level 1's route is `REGIONS` in `src/level.js`; levels 2 and 3 are in `src/level
 - Friends see each other riding. Each player has their own presents to unwrap.
 
 ## Everything else to play
-- **Snowmobile Grand Prix:** a four-lap circuit of about 710 m behind the tree (roughly two minutes a race), from the title screen, the pause menu, or by riding over. Up accelerates, down brakes (touch screens hold the throttle for you), and the sled turns heavier at speed. Hold Jump through a corner to drift and let go for a boost, hit the boost pads and jumps, and drive through presents for a rocket, snowball or star. A held item shows on screen with its button and floats over the sled; using it shows a banner, a coloured screen edge and a countdown bar. Alone you race Rusty the elf; with a friend on the other race sled, one press starts you both.
+- **Snowmobile Grand Prix:** a two-lap circuit of about 1.4 km behind the tree and round past the lake (roughly two minutes a race), from the title screen, the pause menu, or by riding over. Up accelerates, down brakes (touch screens hold the throttle for you), and the sled turns heavier at speed. Hold Jump through a corner to drift and let go for a boost, hit the boost pads and jumps, and drive through presents for one of seven pickups: rocket, star, snowball, reindeer leap (a big jump with a boost), deep freeze (slows your rival), blizzard (whites out their view) or a lump of coal dropped on the road behind you. A star blocks the attacks. A held item shows on screen with its button and floats over the sled; using it shows a banner, a coloured screen edge and a countdown bar. Alone you race Rusty the elf; with a friend on the other race sled, one press starts you both.
 - **Microlight and balloon:** E to board, Space up, Shift down, F drops a present you can unwrap on foot.
 - **Playground:** swings, slide, seesaw and roundabout, by the other signpost.
 - **Snowball balance:** jump onto the giant snowball by the playground and steer toward the way you're tipping.
@@ -73,7 +73,7 @@ Level 1's route is `REGIONS` in `src/level.js`; levels 2 and 3 are in `src/level
 Tests: `node test/<name>.mjs` for reach, smoke, touch, camera, net, homes, extras, fun, pad, flicker and levels.
 
 ## 2 player split screen
-From the title screen on a computer or TV: Snowmobile Grand Prix, tree climb race, snowboard race (all four runs back to back, first to finish), snowball balance (stay on longest). Not offered on touch screens.
+From the title screen on a computer or TV: Snowmobile Grand Prix, tree climb race, snowboard race (the four runs twice over, first to finish), snowball balance (stay on longest). Not offered on touch screens.
 
 | | Move | Jump / drift / cast | Item | Back to lantern | Turn camera |
 |---|---|---|---|---|---|
@@ -83,4 +83,6 @@ From the title screen on a computer or TV: Snowmobile Grand Prix, tree climb rac
 With two controllers each player has one (press a button on each so the browser sees it; the first pressed is Player 1), LB and RB pick your character, and either one works the menus. With one controller it belongs to Player 2 and Player 1 uses the keyboard. Esc or Start pauses.
 
 ## Controller and keyboard
-Every screen works without a mouse. **Controller:** stick or D-pad moves the highlight, A chooses, B goes back, LB/RB change character, and A on a text field opens an on-screen keyboard. In game: A jumps (hold to climb or reel), LB interacts, X throws or drops, Y returns to the lantern, View starts a race, Start pauses. **Keyboard:** arrows or WASD move, Enter or Space chooses, Esc goes back.
+Every screen works without a mouse. **Controller:** stick or D-pad moves the highlight, A chooses, B goes back, LB/RB change character, and A on a text field opens an on-screen keyboard. In game: A jumps (hold to climb), LB interacts, X throws or drops, Y returns to the lantern, View starts a race, Start pauses. **Keyboard:** arrows or WASD move, Enter or Space chooses, Esc goes back.
+
+A button guide in the lower right always shows what the controls do at that moment, one for each half in split screen. It shows controller buttons when a controller is connected and keys otherwise. Touch screens use their on-screen buttons instead.

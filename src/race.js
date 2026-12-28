@@ -5,7 +5,9 @@ import { ground } from './terrain.js';
 import { PTS, N, STEP, HW, LAPS, START, PADS, BOXES, GRID, lane, nearest, surface } from './circuit.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-export const ITEMS = { rocket: ['🚀', 'Rocket'], snowball: ['⚪', 'Snowball'], star: ['⭐', 'Star'] };
+export const ITEMS = { rocket: ['🚀', 'Rocket'], snowball: ['⚪', 'Snowball'], star: ['⭐', 'Star'], leap: ['🦌', 'Reindeer leap'], freeze: ['❄️', 'Deep freeze'], blizzard: ['🌨️', 'Blizzard'], coal: ['⚫', 'Lump of coal'] };
+// what you can draw, weighted: trailing drivers get ways to catch up, leaders get ways to hold on
+const DRAW = { behind: { rocket: 26, star: 17, freeze: 16, leap: 13, snowball: 13, blizzard: 10, coal: 5 }, ahead: { coal: 28, snowball: 18, leap: 17, rocket: 14, blizzard: 12, freeze: 6, star: 5 } };
 export const TIERS = [[1.8, 1.5, '#ff5fd0'], [.75, .8, '#ffb02e'], [0, 0, '#6fd0ff']]; // charge, seconds of boost, spark colour
 const CPU = 'Rusty the elf';
 const fmt = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
@@ -16,15 +18,17 @@ function follow(t, x, z) {
   const n = nearest(x, z, t.i); if (n.off > 22) { t.off = n.off; return; } // too far out to count: no shortcuts
   let d = n.i - t.i; if (d > N / 2) d -= N; if (d < -N / 2) d += N; t.total += d; t.i = n.i; t.off = n.off;
 }
-const WHAT = { rocket: 'Rocket boost!', star: 'Star power! Snowball proof', snowball: 'Snowball away!' };
-const racer = v => ({ steer: 0, lean: 0, rocket: 0, note: '', noteN: 0, v, ...tracker(v.pos.x, v.pos.z), boost: 0, star: 0, stun: 0, spin: 0, drift: 0, charge: 0, item: null, itemAt: 0, air: false, trick: false, done: 0, lapAt: 0, best: 0, lap: 1, stuck: 0, pad: null });
+const WHAT = { rocket: 'Rocket boost!', star: 'Star power! Snowball proof', snowball: 'Snowball away!', leap: 'Reindeer leap!', freeze: 'Deep freeze sent!', blizzard: 'Blizzard sent!', coal: 'Coal dropped!' };
+const HITS = { snowball: 'Hit by a snowball!', coal: 'You hit a lump of coal!', freeze: 'Frozen! Top speed slashed', blizzard: 'Blizzard! Hold your line' };
+const racer = v => ({ steer: 0, lean: 0, rocket: 0, frozen: 0, blind: 0, leap: false, note: '', noteN: 0, v, ...tracker(v.pos.x, v.pos.z), boost: 0, star: 0, stun: 0, spin: 0, drift: 0, charge: 0, item: null, itemAt: 0, air: false, trick: false, done: 0, lapAt: 0, best: 0, lap: 1, stuck: 0, pad: null });
 
 export class Race {
   // h: {rides, scene, mat, fx, audio, trails, toast, remotes(), send(e), online(), at(ms), clock(), name(), shake(x), count(text, sound), boxes}
   constructor(h) {
-    this.h = h; this.phase = 'off'; this.sleds = h.rides.list.filter(v => v.gp !== undefined); this.shots = []; this.boxOff = BOXES.map(() => 0); this.t = 0;
+    this.h = h; this.phase = 'off'; this.sleds = h.rides.list.filter(v => v.gp !== undefined); this.shots = []; this.coals = []; this.boxOff = BOXES.map(() => 0); this.t = 0;
     const b = new Kit(); b.sph(.45, { c: '#ffffff', p: PAT.puff, r: .9, e: .15, s: 0, nc: 1 }); this.ballGeo = b.geometry();
-    try { this.record = JSON.parse(localStorage.getItem('everpine.gp2') || '{}'); } catch { this.record = {}; }
+    const c = new Kit(); c.sph(.45, { c: '#2a2a33', c2: '#0e0e14', p: PAT.stone, r: .6, s: 0, nc: 1 }, [0, 0, 0], [0, 0, 0], [1.1, .8, 1]); for (const [x, y, z] of [[.3, .2, .1], [-.25, .15, -.2], [0, .3, -.1]]) c.sph(.2, { c: '#3a3a46', r: .5, s: 0, nc: 1 }, [x, y, z]); c.sph(.09, { c: '#ff7a2a', e: 1, s: 0, nc: 1 }, [.1, .42, .12]); this.coalGeo = c.geometry();
+    try { this.record = JSON.parse(localStorage.getItem('everpine.gp3') || '{}'); } catch { this.record = {}; }
   }
   get racing() { return this.phase === 'count' || this.phase === 'run'; }
   get local() { return !!this.duo; } // two players on one screen
@@ -36,7 +40,7 @@ export class Race {
     if (this.phase === 'off') return; const mine = this.me.v; this.stopCpu(); this.clear(); this.phase = 'off'; if (this.duo) this.h.rides.park(this.duo.v); this.me = this.rival = this.duo = null; this.h.count('');
     this.h.rides.park(mine);
   }
-  clear() { this.marks?.forEach(s => s.visible = false); for (const s of this.shots) this.h.scene.remove(s.mesh); this.shots = []; this.boxOff.fill(0); this.h.boxes.forEach(m => m.visible = true); }
+  clear() { this.marks?.forEach(s => s.visible = false); for (const c of this.coals) this.h.scene.remove(c.mesh); this.coals = []; for (const s of this.shots) this.h.scene.remove(s.mesh); this.shots = []; this.coals = []; this.boxOff.fill(0); this.h.boxes.forEach(m => m.visible = true); }
   stopCpu() { const c = this.cpu; this.cpu = null; if (c && c.v.rider === 'cpu') this.h.rides.park(c.v); }
 
   // the start button: a friend on the other sled means both get the same countdown
@@ -55,16 +59,37 @@ export class Race {
   // a friend pressed start
   invited(at) { if (this.phase === 'grid' || this.phase === 'done') this.start(at); }
   friendFinished(t) { if (this.rival?.remote) { this.rival.done = t; if (this.phase === 'done') this.verdict(); } }
-  hit() { const m = this.me; if (!m || !this.racing || m.star > 0) return; this.spinOut(m); this.h.shake(.45); this.h.audio.play('hit'); this.h.toast('Splat!', 'A snowball caught you', 2000, 'fall'); }
+  // something from the other driver landed on us, over the network
+  hit(what = 'snowball') {
+    const m = this.me; if (!m || !this.racing) return; if (!this.afflict(m, what)) return;
+    this.h.shake(.45); this.h.toast(HITS[what], 'Sent by your rival', 2000, 'fall');
+  }
+  // returns false if a star shrugged it off
+  afflict(r, what) {
+    if (r.star > 0) { this.note(r, 'Your star blocked it!'); return false; }
+    if (what === 'freeze') { r.frozen = 3; r.boost = r.rocket = 0; this.note(r, HITS.freeze); this.h.fx.spark(r.v.pos, 30, '#bfe6ff', 4); }
+    else if (what === 'blizzard') { r.blind = 3.5; this.note(r, HITS.blizzard); this.h.fx.puff(r.v.pos, 40, 6, .9, '#ffffff', 2); }
+    else this.spinOut(r, HITS[what]);
+    this.h.audio.play('hit'); return true;
+  }
   note(r, text) { r.note = text; r.noteN++; }
-  spinOut(r) { this.note(r, 'Hit by a snowball!'); r.rocket = 0; r.stun = r === this.cpu ? .9 : 1.2; r.spin = 0; r.boost = 0; r.drift = 0; r.v.speed *= .35; r.v.vx *= .35; r.v.vz *= .35; this.h.fx.puff(r.v.pos, 40, 5, .5, '#ffffff', 2.5); }
+  spinOut(r, why = HITS.snowball) { this.note(r, why); r.rocket = 0; r.stun = r === this.cpu ? .9 : 1.2; r.spin = 0; r.boost = 0; r.drift = 0; r.v.speed *= .35; r.v.vx *= .35; r.v.vz *= .35; this.h.fx.puff(r.v.pos, 40, 5, .5, '#ffffff', 2.5); }
 
   use(r) {
     const item = r?.item; if (!item || this.phase !== 'run' || r.stun > 0) return false; r.item = null; const mine = r === this.me; this.note(r, WHAT[item]);
-    this.h.fx.spark(r.v.pos, 34, item === 'rocket' ? '#ff8a3a' : item === 'star' ? '#fff3a0' : '#bfe6ff', 5);
+    this.h.fx.spark(r.v.pos, 34, item === 'rocket' ? '#ff8a3a' : item === 'star' ? '#fff3a0' : item === 'coal' ? '#6a6a78' : '#bfe6ff', 5);
     if (item === 'rocket') { r.boost = Math.max(r.boost, 2.2); r.rocket = 2.2; this.h.audio.play('bounce'); }
     else if (item === 'star') { r.star = 4.5; if (mine) this.h.audio.play('check'); }
-    else {
+    else if (item === 'leap') { r.leap = true; this.h.audio.play('jump'); }
+    else if (item === 'freeze' || item === 'blizzard') {
+      const target = mine ? this.rival : this.me; if (!target) return true;
+      if (target.remote) this.h.send({ k: 'gpz', w: item }); else this.afflict(target, item);
+      this.h.audio.play('throw');
+    } else if (item === 'coal') {
+      const mesh = new THREE.Mesh(this.coalGeo, this.h.mat), x = r.v.pos.x - Math.sin(r.v.yaw) * 2.6, z = r.v.pos.z - Math.cos(r.v.yaw) * 2.6;
+      mesh.position.set(x, surface(x, z) + .35, z); this.h.scene.add(mesh); this.coals.push({ mesh, arm: .7, life: 30 }); this.h.audio.play('throw');
+      if (this.coals.length > 6) this.h.scene.remove(this.coals.shift().mesh);
+    } else {
       const target = mine ? this.rival : this.me; if (!target) return true;
       const mesh = new THREE.Mesh(this.ballGeo, this.h.mat); mesh.position.copy(r.v.pos).y += 1; this.h.scene.add(mesh);
       // it only hunts someone ahead of you: thrown from the front it just flies straight
@@ -73,11 +98,12 @@ export class Race {
     return true;
   }
 
-  roll(behind) { const p = Math.random(); return behind ? (p < .45 ? 'rocket' : p < .75 ? 'star' : 'snowball') : (p < .45 ? 'snowball' : p < .85 ? 'rocket' : 'star'); }
+  roll(behind) { const t = DRAW[behind ? 'behind' : 'ahead'], all = Object.entries(t); let p = Math.random() * all.reduce((a, [, w]) => a + w, 0); return (all.find(([, w]) => (p -= w) < 0) || all[0])[0]; }
 
   // pads, boxes and timers, the same for both racers
   common(r, dt) {
-    const v = r.v, p = v.pos; r.boost = Math.max(0, r.boost - dt); r.star = Math.max(0, r.star - dt); r.rocket = Math.max(0, r.rocket - dt);
+    const v = r.v, p = v.pos; r.boost = Math.max(0, r.boost - dt); r.star = Math.max(0, r.star - dt); r.rocket = Math.max(0, r.rocket - dt); r.frozen = Math.max(0, r.frozen - dt); r.blind = Math.max(0, r.blind - dt);
+    if (r.frozen > 0 && Math.random() < dt * 24) this.h.fx.add(p.x + (Math.random() - .5) * 1.4, p.y + .3 + Math.random() * 1.2, p.z + (Math.random() - .5) * 1.4, 0, -.3, 0, .6, .2, '#bfe6ff', { add: 1, k: 2 });
     let on = null; for (const q of PADS) { const dx = p.x - q.x, dz = p.z - q.z, u = dx * Math.sin(q.yaw) + dz * Math.cos(q.yaw), w = dx * Math.cos(q.yaw) - dz * Math.sin(q.yaw); if (Math.abs(u) < 2.6 && Math.abs(w) < 2 && v.grounded) on = q; }
     if (on && r.pad !== on) { r.boost = Math.max(r.boost, 1.1); if (r === this.me) this.h.audio.play('bounce'); this.h.fx.spark(p, 16, '#8fe6ff', 3); } r.pad = on;
     BOXES.forEach((b, i) => {
@@ -88,7 +114,7 @@ export class Race {
     if (r.star > 0 && Math.random() < dt * 30) this.h.fx.add(p.x + (Math.random() - .5) * 1.6, p.y + .4 + Math.random() * 1.6, p.z + (Math.random() - .5) * 1.6, 0, .6, 0, .5, .16, ['#fff3a0', '#ff9bd0', '#9be7ff'][Math.floor(Math.random() * 3)], { add: 1, k: 2.5 });
     if (r.boost > 0) for (const s of [-.3, .3]) if (Math.random() < dt * 40) this.h.fx.add(p.x - Math.sin(v.yaw) * 1.1 + Math.cos(v.yaw) * s, p.y + .45, p.z - Math.cos(v.yaw) * 1.1 - Math.sin(v.yaw) * s, -v.vx * .15, .5, -v.vz * .15, .28, .34, Math.random() < .5 ? '#7fd8ff' : '#ffd36a', { add: 1, k: 3, a: .9 });
   }
-  topSpeed(r, off) { return r.boost > 0 ? 33 : r.star > 0 ? 29 : off ? 13 : 24; }
+  topSpeed(r, off) { return r.frozen > 0 ? 11 : r.boost > 0 ? 33 : r.star > 0 ? 29 : off ? 13 : 24; }
 
   // Turns what the driver is holding into what the sled does. inp: {turn, brake, hold}
   drive(dt, inp, m = this.me) {
@@ -109,7 +135,8 @@ export class Race {
         else { const [, secs] = TIERS.find(t => m.charge >= t[0]); if (secs) { m.boost = Math.max(m.boost, secs); this.h.audio.play('bounce'); } m.drift = 0; m.charge = 0; }
       }
       if (v.grounded && !m.drift && speed > 8) v.speed -= v.speed * Math.abs(x) * .05 * dt; // hard cornering scrubs speed
-      ev.push(...this.h.rides.drive(v, dt, { gas, turn, rate, grip, boost: m.boost > 0, top: this.topSpeed(m, off), jump: hop, hop: 3, race: true }));
+      if (m.leap && v.grounded) { m.leap = false; hop = 10.5; m.boost = Math.max(m.boost, 1); m.drift = 0; }
+      ev.push(...this.h.rides.drive(v, dt, { gas, turn, rate, grip, boost: m.boost > 0, top: this.topSpeed(m, off), jump: !!hop, hop: hop === true ? 3 : hop || 3, race: true }));
     }
     // squat under power, dive on the brakes
     const go = this.phase === 'run' && v.grounded && m.stun <= 0 ? (inp.brake && speed > 2 ? .13 : (inp.gas ?? 1) > 0 && speed < 20 ? -.08 : 0) : 0;
@@ -128,15 +155,18 @@ export class Race {
     if (v.rider !== 'cpu') { this.cpu = null; if (this.rival === c) this.rival = null; return; } // a friend took the sled
     if (this.phase !== 'run') { v.speed = v.vx = v.vz = 0; this.h.rides.place(v); return; }
     const look = Math.round((7 + Math.abs(v.speed) * .32) / STEP), [tx, tz] = lane(c.i + look, Math.sin((c.total + look) * .045) * 2.4);
-    const diff = wrap(Math.atan2(tx - p.x, tz - p.z) - v.yaw), off = c.off > HW + .9;
+    const diff = wrap(Math.atan2(tx - p.x, tz - p.z) - v.yaw + (c.blind > 0 ? Math.sin(this.t * 5) * .35 : 0)), off = c.off > HW + .9;
     // keeps the race close: eases off when well ahead, pushes when well behind
     const gap = (this.me.total - c.total) * STEP, catchUp = clamp(gap * .2, -6, 6.5);
-    const top = this.topSpeed(c, off) + (c.boost > 0 ? Math.min(3, catchUp) : catchUp - .5 - PTS[c.i].bend * (gap > 20 ? .5 : 1.4));
+    const top = c.frozen > 0 ? this.topSpeed(c, off) : this.topSpeed(c, off) + (c.boost > 0 ? Math.min(3, catchUp) : catchUp - .5 - PTS[c.i].bend * (gap > 20 ? .5 : 1.4));
     if (c.stun > 0) { c.stun -= dt; c.spin += dt * 11; this.h.rides.drive(v, dt, { gas: 0, turn: 0, race: true }); v.mesh.rotation.y += c.stun > 0 ? c.spin : 0; }
-    else this.h.rides.drive(v, dt, { gas: 1, turn: clamp(-diff * 2.6, -1, 1), rate: 2.8, grip: 7, boost: c.boost > 0, top, race: true });
+    else {
+      const jump = c.leap && v.grounded; if (jump) { c.leap = false; c.boost = Math.max(c.boost, 1); }
+      this.h.rides.drive(v, dt, { gas: 1, turn: clamp(-diff * 2.6, -1, 1), rate: 2.8, grip: 7, boost: c.boost > 0, top, jump, hop: 10.5, race: true });
+    }
     if (Math.abs(diff) > .35 && Math.abs(v.speed) > 9 && v.grounded) { c.charge += dt; this.sparks(c, dt); } else c.charge = 0;
     // no sniping from the front, and a moment's pause before anything else
-    if (c.item && this.t - c.itemAt > 1.4) { if (c.item === 'snowball' && gap < 0) c.item = null; else this.use(c); }
+    if (c.item && this.t - c.itemAt > 1.4) { if (c.item === 'snowball' && gap < 0 || c.item === 'coal' && gap > 0) c.item = null; else this.use(c); }
     c.stuck = Math.abs(v.speed) < 3 ? c.stuck + dt : 0; if (c.stuck > 2.5 || c.off > 14) { this.rescue(c); c.stuck = 0; }
     if (v.grounded && Math.abs(v.speed) > 2) for (const s of [-.6, .6]) { const cx = p.x - Math.sin(v.yaw) * .7 + Math.cos(v.yaw) * s, cz = p.z - Math.cos(v.yaw) * .7 - Math.sin(v.yaw) * s, ex = Math.cos(v.yaw) * .13, ez = -Math.sin(v.yaw) * .13; this.h.trails.mark('cpu' + s, cx + ex, surface(cx + ex, cz + ez) + .1, cz + ez, cx - ex, surface(cx - ex, cz - ez) + .1, cz - ez); if (Math.random() < dt * 16) this.h.fx.add(cx, p.y + .2, cz, -v.vx * .1, 1.2, -v.vz * .1, .6, .5, '#eef2ff', { grow: .9, a: .5, g: 4 }); }
   }
@@ -170,7 +200,7 @@ export class Race {
       this.common(m, dt); if (m.off > 30) this.rescue(m);
       if (this.progress(m)) this.finish();
     } else if (this.phase === 'done') this.common(m, dt);
-    this.fly(dt); this.badges();
+    this.fly(dt); this.hazards(dt); this.badges();
   }
   badge(item) {
     const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
@@ -186,6 +216,20 @@ export class Race {
       s.material = mats[r.item] ||= this.badge(r.item); s.visible = true; s.position.copy(v.pos).y += 2.65 + Math.sin(this.t * 6) * .1;
     }
   }
+  // coal waits on the road for whoever drives into it, once the one who dropped it is clear
+  hazards(dt) {
+    const f = this.rival?.remote;
+    this.coals = this.coals.filter(c => {
+      c.life -= dt; c.arm -= dt; const q = c.mesh.position; c.mesh.rotation.y += dt;
+      let gone = c.life <= 0;
+      if (!gone && c.arm <= 0) {
+        const near = p => Math.hypot(p.x - q.x, p.z - q.z) < 1.5 && Math.abs(p.y - q.y) < 1.4, r = [this.me, this.duo, this.cpu].find(r => r && near(r.v.pos));
+        if (r) { if (this.afflict(r, 'coal') && r === this.me) this.h.shake(.4); gone = true; } else if (f && near(f.pos)) { this.h.send({ k: 'gpz', w: 'coal' }); gone = true; }
+        if (gone) this.h.fx.puff(q, 20, 3, .4, '#3a3a46', 2);
+      }
+      if (gone) this.h.scene.remove(c.mesh); return !gone;
+    });
+  }
   fly(dt) {
     this.shots = this.shots.filter(s => {
       const t = s.target, q = t.remote ? t.remote.pos : t.v.pos, p = s.mesh.position, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz) || 1; s.life -= dt;
@@ -200,7 +244,7 @@ export class Race {
     this.h.send({ k: 'gpf', t: m.done });
     this.newRecord = !this.record.race || m.done < this.record.race;
     this.record = { race: this.newRecord ? m.done : this.record.race, lap: Math.min(m.best, this.record.lap || 1e9) };
-    try { localStorage.setItem('everpine.gp2', JSON.stringify(this.record)); } catch { /* private window */ }
+    try { localStorage.setItem('everpine.gp3', JSON.stringify(this.record)); } catch { /* private window */ }
     if (!this.duo) this.verdict();
   }
   get won() { const r = this.rival; return !r?.done || this.me.done <= r.done; }

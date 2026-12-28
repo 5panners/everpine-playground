@@ -1,4 +1,5 @@
 // Two players, one screen. Each half has its own camera and controls, and plays one of the competitive games.
+import { guide, SPLIT_KEYS } from './guide.js';
 import * as THREE from 'three';
 import { Player } from './physics.js';
 import { pads, orbit } from './ui.js';
@@ -26,6 +27,7 @@ const padFor = i => { const all = pads(); return all.length > 1 ? all[i] : i ===
 // ---------- the games ----------
 // Each has setup(v), update(v, dt, live), cam(v, p, dt), hud(v, p) and, once decided, sets v.result.
 const climb = {
+  guide: () => [['move', 'Move'], ['jump', 'Jump'], ['sprint', 'Run'], ['look', 'Look'], ['alt', 'Back to lantern'], ['pause', 'Pause']],
   name: 'Tree climb', blurb: 'First to the star wins.', help: k => `${k.move} move, ${k.jump} jump, ${k.back} back to lantern`,
   setup(v) {
     v.h.clearBells(); const L = v.h.L(), side = V(Math.cos(L.startYaw), 0, -Math.sin(L.startYaw));
@@ -62,9 +64,10 @@ const climb = {
   cleanup(v) { v.h.clearBells(); },
 };
 
-const LEGS = RUNS.length, FINISH = FOOT + 14; // the race takes in every run on the mountain
+const LEGS = RUNS.length * 2, FINISH = FOOT + 14; // the race takes in every run on the mountain, twice over
 const board = {
-  name: 'Snowboard race', blurb: 'All four runs. First to finish wins.', help: k => `${k.pad ? 'Left stick carves, RT speeds up, LT brakes' : `${k.move}: carve, up to speed up, down to brake`}. ${k.jump} to jump and grab`,
+  guide: () => [['move', 'Carve'], ['gas', 'Speed up'], ['brake', 'Brake'], ['jump', 'Jump and grab'], ['look', 'Look'], ['pause', 'Pause']],
+  name: 'Snowboard race', blurb: 'Eight runs, twice round the mountain. First to finish wins.', help: k => `${k.pad ? 'Left stick carves, RT speeds up, LT brakes' : `${k.move}: carve, up to speed up, down to brake`}. ${k.jump} to jump and grab`,
   setup(v) {
     this.run = ((this.run ?? -1) + 1) % RUNS.length;
     for (const p of v.players) {
@@ -74,7 +77,7 @@ const board = {
   },
   // to the top of this player's next run
   drop(v, p) {
-    const r = p.rider, i = (this.run + p.leg) % LEGS, run = RUNS[i], side = p.i ? 3 : -3; r.drop(i);
+    const r = p.rider, i = (this.run + p.leg) % RUNS.length, run = RUNS[i], side = p.i ? 3 : -3; r.drop(i);
     r.pos.x += -run.dz * side; r.pos.z += run.dx * side; r.pos.y = snowAt(r.pos.x, r.pos.z); p.look(r.pos, r.yaw, .34);
   },
   update(v, dt, live) {
@@ -96,7 +99,7 @@ const board = {
     // first across the line. Should nobody get there, whoever is furthest down takes it.
     const [a, b] = v.players; if (!live || v.result) return;
     if (a.end || b.end) v.win(a.end && b.end && a.end === b.end ? -1 : a.end && (!b.end || a.end < b.end) ? 0 : 1, `was first to the finish, in ${raceTime(a.end && b.end ? Math.min(a.end, b.end) : a.end || b.end)}`);
-    else if (v.t > 240) { const x = this.toGo(a), y = this.toGo(b); v.win(x === y ? -1 : x < y ? 0 : 1, 'got furthest'); }
+    else if (v.t > 480) { const x = this.toGo(a), y = this.toGo(b); v.win(x === y ? -1 : x < y ? 0 : 1, 'got furthest'); }
   },
   cam(v, p, dt) { const r = p.rider; p.follow(V().copy(r.pos).setY(r.pos.y + 1.25), r.speed > 2 && v.t - p.cv.lookT > 1 ? Math.atan2(r.vx, r.vz) : null, .33, 8.5, dt, 3); },
   toGo: p => p.end ? 0 : Math.max(0, Math.hypot(p.rider.pos.x, p.rider.pos.z) - FINISH) + (LEGS - 1 - p.leg) * (TOP - FINISH),
@@ -104,6 +107,7 @@ const board = {
 };
 
 const race = {
+  guide: p => [['gas', 'Accelerate'], ['brake', 'Brake'], ['move', 'Steer'], ['jump', 'Drift'], ...(p.r.item ? [['use', 'Use item']] : []), ['pause', 'Pause']],
   name: 'Snowmobile Grand Prix', blurb: `${LAPS} laps, drifting, boosts and pickups.`, help: k => `${k.pad ? 'RT accelerates, LT brakes, left stick steers' : `${k.move}: up to accelerate, down to brake`}. Hold ${k.jump} to drift, ${k.act} uses your item`, ownCount: true,
   setup(v) {
     const gp = v.h.gp, sleds = v.h.rides.list.filter(x => x.gp !== undefined); gp.leave(); for (const s of sleds) v.h.rides.park(s);
@@ -131,7 +135,7 @@ const race = {
   },
   hud(v, p) { const gp = v.h.gp, r = p.r, o = v.players[1 - p.i].r, ahead = r.done || o.done ? r.done && (!o.done || r.done <= o.done) : r.total >= o.total; return [gp.phase === 'count' ? 'Ready' : ahead ? '1st' : '2nd', `Lap ${Math.min(r.lap, LAPS)}/${LAPS}  ${raceTime(r.done || (gp.phase === 'count' ? 0 : gp.t))}`]; },
   item: p => p.r.item && ITEMS[p.r.item],
-  effect: p => p.r.rocket > 0 ? { label: 'Rocket', v: p.r.rocket / 2.2, c: '#ff8a3a', kind: 'rocket' } : p.r.star > 0 ? { label: 'Star', v: p.r.star / 4.5, c: '#ffd35e', kind: 'star' } : p.r.stun > 0 ? { label: 'Spun out', v: p.r.stun / 1.2, c: '#8fd0ff', kind: 'hit' } : p.r.boost > 0 ? { label: 'Boost', v: p.r.boost / 1.5, c: '#6fd0ff', kind: 'boost' } : null,
+  effect: p => p.r.frozen > 0 ? { label: 'Frozen', v: p.r.frozen / 3, c: '#bfe6ff', kind: 'hit' } : p.r.blind > 0 ? { label: 'Blizzard', v: p.r.blind / 3.5, c: '#ffffff', kind: 'blind' } : p.r.rocket > 0 ? { label: 'Rocket', v: p.r.rocket / 2.2, c: '#ff8a3a', kind: 'rocket' } : p.r.star > 0 ? { label: 'Star', v: p.r.star / 4.5, c: '#ffd35e', kind: 'star' } : p.r.stun > 0 ? { label: 'Spun out', v: p.r.stun / 1.2, c: '#8fd0ff', kind: 'hit' } : p.r.boost > 0 ? { label: 'Boost', v: p.r.boost / 1.5, c: '#6fd0ff', kind: 'boost' } : null,
   news: p => [p.r.noteN, p.r.note],
   meter: p => p.r.drift ? { v: p.r.charge / TIERS[0][0], c: TIERS.find(t => p.r.charge >= t[0])[2] } : null,
   map: true,
@@ -139,6 +143,7 @@ const race = {
 };
 
 const balance = {
+  guide: () => [['move', 'Balance'], ['jump', 'Hop'], ['look', 'Look'], ['pause', 'Pause']],
   name: 'Snowball balance', blurb: 'Stay on your snowball longest.', help: k => `${k.move} steer toward the way you tip, ${k.jump} hops`,
   setup(v) {
     this.second ||= new Balance(v.h.scene, v.h.mat, v.h.world, v.h.park.at(8, 13));
@@ -190,7 +195,7 @@ export class Versus {
     this.players = [a, b].map((c, i) => this.player(i, c));
     Object.assign(this, { t: 0, count: game.ownCount ? 0 : 3.4, result: null, over: false, paused: false, endT: 0, cd: 9 }); this.keys.clear(); this.hit.clear();
     game.setup(this); for (const p of this.players) p.newsN = 0;
-    for (const i of [0, 1]) { const el = $('vs' + i); el.querySelector('.vs-name').textContent = NAMES[i]; el.querySelector('.vs-help').style.opacity = 1; el.querySelector('.vs-say').textContent = ''; }
+    for (const i of [0, 1]) { const el = $('vs' + i); el.querySelector('.vs-name').textContent = NAMES[i]; el.querySelector('.vs-say').textContent = ''; }
     $('vs-map').hidden = !game.map; $('vs').classList.add('on'); $('vspause').classList.remove('on'); $('vsend').classList.remove('on');
     for (const p of this.players) game.cam(this, p, 1);
     this.update(1 / 60);
@@ -259,7 +264,7 @@ export class Versus {
     const g = this.game;
     for (const p of this.players) {
       const el = $('vs' + p.i), [big, small] = g.hud(this, p), set = (c, t) => { const n = el.querySelector(c); if (n.textContent !== t) n.textContent = t; };
-      const keys = padFor(p.i) ? PAD : LABELS[p.i]; set('.vs-big', big); set('.vs-sub', small); set('.vs-help', g.help(keys)); if (this.t > p.sayT) set('.vs-say', ''); if (this.t > 8) el.querySelector('.vs-help').style.opacity = 0;
+      const keys = padFor(p.i) ? PAD : LABELS[p.i]; set('.vs-big', big); set('.vs-sub', small); guide(el.querySelector('.guide'), this.over || this.paused ? null : g.guide(p), padFor(p.i) ? null : SPLIT_KEYS[p.i]); if (this.t > p.sayT) set('.vs-say', ''); 
       const item = g.item?.(p), box = el.querySelector('.vs-item'); box.hidden = !item; if (item) { set('.vs-item b', item[0]); set('.vs-item span', item[1]); set('.vs-item kbd', `Press ${keys.act}`); }
       const e = g.effect?.(p), bar = el.querySelector('.vs-fx'); bar.hidden = !e; if (e) { set('.vs-fx span', e.label); bar.querySelector('i').style.cssText = `width:${clamp(e.v, 0, 1) * 100}%;background:${e.c}`; } el.dataset.fx = e?.kind || '';
       const n = g.news?.(p); if (n && n[0] !== p.newsN) { p.newsN = n[0]; if (n[1]) this.say(p, n[1]); }

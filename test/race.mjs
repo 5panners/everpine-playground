@@ -17,7 +17,19 @@ ok(c.phase === 'count' && c.still < .1 && /Rusty/.test(c.rival), 'countdown hold
 const d = await p.evaluate(() => { const g = window.__game, R = g.gp; window.auto(75); const m = R.me; R.auto = .9; m.v.speed = 22; dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); g.step(1 / 30); R.auto = -.3; for (let i = 0; i < 29; i++) g.step(1 / 30); const drift = m.drift, charge = m.charge; m.boost = 0; dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' })); g.step(1 / 30); return { drift, charge, boost: m.boost }; });
 ok(d.drift === 1 && d.charge > .75 && d.boost > .5, `drifting charges (${d.charge.toFixed(2)}) and releases a boost (${d.boost.toFixed(1)} s)`);
 const r = await p.evaluate(() => { const g = window.__game, R = g.gp; let got = false, air = false, boosted = 0; R.me.total = -5; R.me.i = 11; R.me.v.pos.copy(g.gp.me.v.pos); R.phase = 'idle'; R.phase = 'done'; R.start(); for (let i = 0; i < 6000 && R.phase !== 'done'; i++) { window.auto(1); const m = R.me; got ||= !!m.item; air ||= !m.v.grounded; boosted = Math.max(boosted, Math.abs(m.v.speed)); } return { phase: R.phase, time: R.me.done, lap: R.me.lap, got, air, boosted, rec: R.record.race }; });
-ok(r.phase === 'done' && r.lap === 4 && r.time > 60 && r.time < 200, `four laps finished in ${r.time.toFixed(1)} s`); ok(r.got && r.air && r.boosted > 24, `picked up an item, took a jump, boosted to ${r.boosted.toFixed(0)}`); ok(r.rec === r.time, 'best time is kept');
+ok(r.phase === 'done' && r.lap === 2 && r.time > 60 && r.time < 200, `both laps finished in ${r.time.toFixed(1)} s`); ok(r.got && r.air && r.boosted > 24, `picked up an item, took a jump, boosted to ${r.boosted.toFixed(0)}`); ok(r.rec === r.time, 'best time is kept');
+// the new pickups: each does what it says, to the right driver
+const pw = await p.evaluate(() => {
+  const g = window.__game, R = g.gp, out = {}, run = n => { for (let i = 0; i < n; i++) g.step(.033); };
+  R.start(); run(200); const m = R.me, c = R.cpu, use = w => { m.item = w; R.use(m); };
+  c.star = 0; use('freeze'); out.freeze = c.frozen > 2.5; use('blizzard'); out.blizzard = c.blind > 3;
+  c.star = 3; c.frozen = 0; use('freeze'); out.blocked = c.frozen === 0;
+  run(30); use('leap'); let top = 0; const y = m.v.pos.y; for (let i = 0; i < 40; i++) { run(1); top = Math.max(top, m.v.pos.y - window.__ground(m.v.pos.x, m.v.pos.z)); } out.leap = top;
+  use('coal'); const q = R.coals.at(-1).mesh.position; out.dropped = R.coals.length === 1; run(30); c.star = 0; c.spin = 0; c.v.pos.copy(q); R.hazards(.03); out.coal = R.coals.length === 0 && /coal/.test(c.note);
+  out.kinds = new Set(Array.from({ length: 600 }, (_, i) => R.roll(i % 2 === 0))).size;
+  return out;
+});
+ok(pw.freeze && pw.blizzard && pw.blocked, 'freeze and blizzard reach the rival, and a star blocks them'); ok(pw.leap > 2, `reindeer leap goes ${pw.leap.toFixed(1)} m up`); ok(pw.dropped && pw.coal, 'a dropped lump of coal catches the next driver'); ok(pw.kinds === 7, `seven different pickups come up (${pw.kinds})`);
 await p.keyboard.press('KeyR'); const l = await p.evaluate(() => { const g = window.__game; g.step(1 / 30); const v = g.rides.list.filter(v => v.gp !== undefined); return { ride: !!g.G.ride, phase: g.gp.phase, home: v.every(v => !v.rider && Math.hypot(v.pos.x - v.home[0], v.pos.z - v.home[1]) < .1), hud: document.getElementById('gp').classList.contains('on') }; });
 ok(!l.ride && l.phase === 'off' && l.home && !l.hud, 'R leaves the race and both sleds go back to the line');
 

@@ -38,7 +38,7 @@ const race = await ev(async () => {
   }
   return { over: v.over, res: v.result, laps: [gp.me.lap, gp.duo.lap], t: [gp.me.done, gp.duo.done] };
 });
-ok('race: both run four laps and there is a winner', race.over && race.res && race.t.some(x => x > 0) && Math.max(...race.laps) >= 4, JSON.stringify(race));
+ok('race: both run both laps and there is a winner', race.over && race.res && race.t.some(x => x > 0) && Math.max(...race.laps) >= 2, JSON.stringify(race));
 ok('race: the end card shows', await isOn('vsend'), await ev(() => document.getElementById('vs-title').textContent));
 
 // brakes, throttle and a power-up you can see
@@ -78,10 +78,10 @@ await start('board');
 const riders = () => __game.versus.players.map(p => [p.rider.pos.x, p.rider.pos.z]);
 d = await moved(['KeyW', 'ArrowUp'], riders, 60); ok('board: both ride downhill', d[0] > 8 && d[1] > 8, d.map(x => x.toFixed(1)).join(' '));
 await page.keyboard.down('ArrowUp'); await steps(360);
-ok('board: the bottom of a run leads straight into the next', await ev(() => { const v = __game.versus, q = v.players[1]; return q.leg >= 1 && !v.result && /Run [2-4]\/4/.test(document.querySelector('#vs1 .vs-sub').textContent); }));
-await steps(2000); await page.keyboard.up('ArrowUp');
+ok('board: the bottom of a run leads straight into the next', await ev(() => { const v = __game.versus, q = v.players[1]; return q.leg >= 1 && !v.result && /Run [2-8]\/8/.test(document.querySelector('#vs1 .vs-sub').textContent); }));
+await steps(2400); await page.keyboard.up('ArrowUp');
 console.log('board race time', await ev(() => __game.versus.players[1].end.toFixed(1)));
-ok('board: first to finish all four runs wins, whatever the trick score', await ev(() => __game.versus.result?.i === 1 && __game.versus.over), await ev(() => document.getElementById('vs-why').textContent));
+ok('board: first to finish all eight runs wins, whatever the trick score', await ev(() => __game.versus.result?.i === 1 && __game.versus.over), await ev(() => document.getElementById('vs-why').textContent));
 
 // Snowball balance
 await start('balance');
