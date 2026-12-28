@@ -146,9 +146,15 @@ P.arch = (k, { L = 9, rise = 1.6 } = {}) => { const n = 9; for (let i = 0; i < n
 P.skis = (k, { L = 7 } = {}) => { for (const z of [-.45, .45]) { k.box([L, .12, .7], { c: z < 0 ? C.teal : C.orange, c2: C.white, p: stripes, k: .5, r: .25, s: .3 }, [L / 2, -.06, z]); k.tube([[L - .1, -.06, z], [L + .5, .05, z], [L + 1, .45, z]], .1, nc({ c: z < 0 ? C.teal : C.orange, r: .25 }), 10); k.box([.8, .2, .5], nc({ c: '#22283c' }), [L * .45, .02, z * 1.0]); } return { L }; };
 P.mug = (k, { c = C.red } = {}) => { k.cyl(1.8, 3, { c, c2: C.white, p: flakes, k: .8, r: .25, s: 0, rad: .2 }, [1.8, -1.75, 0]); k.tor(1.72, .16, { c: C.white, r: .25, s: 0 }, [1.8, -.22, 0]); k.cyl(1.6, .2, { c: '#6b3521', r: .15, s: 0 }, [1.8, -.3, 0]); k.tor(.8, .2, { c, r: .25, s: 0 }, [1.8, -1.7, 1.9], [0, 0, PI / 2]); for (const [x, z] of [[-.6, .4], [.5, -.5], [.4, .7]]) k.cyl(.45, .45, { c: '#fff6fa', p: puff, s: 0, rad: .15 }, [1.8 + x, -.15, z]); return { L: 3.6 }; };
 P.pinetop = (k, { h = 7 } = {}) => { pine(k, [1.4, -h, 0], h); k.cyl(1.4, .3, { ...SNOW }, [1.4, -.15, 0]); k.cyl(1.2, 1, { c: '#1d6b4a', c2: '#0f4a36', p: PAT.needle, r: .9, rt: 1.3 }, [1.4, -.75, 0]); return { L: 2.8 }; };
+// a closed cable car: nothing over your head, you jump onto its snowy roof and ride up there
 P.gondola = (k, { d = [9, 3, 0], T = 11, ph = 0, c = C.red } = {}) => {
-  const g = k.mover({ type: 'lin', d, T, ph }, [1.6, 0, 0]); g.box([3.2, .3, 2.6], { c: '#2b3044', r: .5 }, [0, -.15, 0]); g.box([3.2, .8, .14], { c, r: .3, s: .2 }, [0, .3, -1.25]); g.box([3.2, .8, .14], { c, r: .3, s: .2 }, [0, .3, 1.25]);
-  for (const x of [-1.5, 1.5]) for (const z of [-1.2, 1.2]) g.cyl(.07, 2.6, GOLD, [x, 1.2, z]); g.box([3.6, .3, 2.9], { c, r: .3 }, [0, 2.6, 0]); g.cyl(.08, 1.6, nc({ c: '#2b3044' }), [0, 3.5, 0]); g.sph(.14, nc({ ...GLOW, e: 1 }), [0, 2.3, 0]);
+  const g = k.mover({ type: 'lin', d, T, ph }, [1.6, 0, 0]), dark = { c: '#2b3044', m: .4, r: .45, s: 0 };
+  g.box([3.2, .3, 2.6], { c, r: .3, s: .2, rad: .1 }, [0, -.15, 0]); g.box([3, 2.1, 2.4], { c, r: .3, s: .2, rad: .14 }, [0, -1.3, 0]); g.box([3.2, .24, 2.6], nc(dark), [0, -2.4, 0]);
+  g.box([2.9, .05, 2.3], nc({ ...SNOW }), [0, .005, 0]); g.box([3.08, .12, 2.48], nc(GOLD), [0, -.38, 0]);
+  for (const z of [-1.21, 1.21]) for (const x of [-.72, .72]) g.box([1.1, .9, .06], nc({ c: '#ffca70', p: win, e: .7, s: 0, rad: .02 }), [x, -1.05, z]);
+  for (const x of [-1.51, 1.51]) g.box([.06, .9, 1.7], nc({ c: '#ffca70', p: win, e: .7, s: 0, rad: .02 }), [x, -1.05, 0]);
+  // the arm reaches up from one side, clear of anyone standing or jumping on the roof
+  g.cyl(.08, 4.25, nc(dark), [0, 2.12, -1.3]); g.box([.16, .16, 1.38], nc(dark), [0, 4.25, -.65]); g.cyl(.22, .14, nc(GOLD), [0, 4.3, 0], [PI / 2, 0, 0]);
   const a = [1.6 - 3, 4.25 - d[1] * .33, 0], b = [1.6 + d[0] + 3, 4.25 + d[1] * 1.33, d[2]]; k.tube([a, [1.6, 4.25, 0], [1.6 + d[0], 4.25 + d[1], d[2]], b], .045, nc({ c: '#2b3044', m: .5, r: .4, s: 0 }), 12);
   return { L: d[0] + 3.2, dy: d[1], z: d[2], wm: [g, [0, 0, 0]] };
 };
