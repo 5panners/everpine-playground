@@ -209,7 +209,7 @@ function rideUpdate(dt) {
   if (G.ride.gp !== undefined) { raceRide(dt); return; }
   const v = G.ride, still = G.paused || G.race > performance.now(), raw = G.raw || { x: 0, y: 0 };
   const flying = v.type !== 'sled', up = !still && (keys.has('j') || touch.held || G.padA), down = !still && (inp.sprint && !touch.run || keys.has('s') || touch.boost);
-  const ev = rides.drive(v, dt, { gas: still ? 0 : -raw.y, turn: still ? 0 : raw.x, boost: inp.sprint, jump: inp.jump, up, down }); inp.jump = false; v.burn = up;
+  const ev = rides.drive(v, dt, { gas: still ? 0 : -raw.y, turn: still ? 0 : flying ? raw.x : raw.x * (.45 + .55 * Math.abs(raw.x)), boost: inp.sprint, jump: inp.jump, up, down }); inp.jump = false; v.burn = up;
   for (const e of ev) { if (e === 'jump') audio.play('jump'); else if (e === 'land') { audio.play('land', 1); fx.puff(v.pos, 22, 4, .5, '#ffffff', 2); cv.shake = .3; } else if (e === 'bump') { if (G.now - (G.bt || 0) > .5) { G.bt = G.now; audio.play('hard'); cv.shake = .2; } } else if (e === 'hit') { audio.play('hit'); cv.shake = .35; fx.puff(v.pos, 12, 3, .3); } }
   me.pos.copy(v.pos); me.vel.set(v.vx, 0, v.vz); me.yaw = v.yaw; G.drop = Math.max(0, (G.drop || 0) - dt); me.grounded = true; me.on = null; me.inWind = false; G.peak = me.pos.y; G.from = -1;
   const sp = Math.abs(v.speed); audio.engine(v.type === 'balloon' ? (v.burn ? .15 : null) : v.type === 'plane' ? .35 + sp / 40 : Math.min(1, sp / 25));

@@ -54,7 +54,7 @@ export class Rides {
       if (c.gas > .1) v.speed += (v.speed < 0 ? 30 : c.boost ? 20 : 13) * dt * c.gas; else if (c.gas < -.1) v.speed += (v.speed > 0 ? 28 : 8) * dt * c.gas; else v.speed -= v.speed * Math.min(1, dt * (ice ? .2 : .9));
       v.speed -= v.speed > top ? (v.speed - top) * Math.min(1, dt * 2) : 0; v.speed = Math.max(-6, v.speed);
     }
-    v.yaw -= c.turn * (c.rate ?? 1.9) * dt * Math.max(-1, Math.min(1, v.speed / 5)) * (v.grounded ? 1 : .5);
+    v.yaw -= c.turn * (c.rate ?? 1.45) * dt * Math.max(-1, Math.min(1, v.speed / 5)) * (v.grounded ? 1 : .5);
     const grip = Math.min(1, dt * (!v.grounded ? .3 : ice ? 1.2 : c.grip ?? 7)); v.vx += (Math.sin(v.yaw) * v.speed - v.vx) * grip; v.vz += (Math.cos(v.yaw) * v.speed - v.vz) * grip;
     // anywhere you like, short of driving up a cliff
     const sp = Math.hypot(v.vx, v.vz);

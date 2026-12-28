@@ -124,14 +124,15 @@ export class Race {
     if (m.stun > 0) { m.stun -= dt; m.spin += dt * 11; ev.push(...this.h.rides.drive(v, dt, { gas: 0, turn: 0, race: true })); v.mesh.rotation.y += m.stun > 0 ? m.spin : 0; }
     else {
       // the skis take a moment to answer, turn heavier at speed, and bite harder with the weight thrown forward
-      m.steer += (inp.turn - m.steer) * Math.min(1, dt * 9);
-      const x = m.steer, gas = inp.brake ? -1 : inp.gas ?? 1; let turn = x, rate = 2.5 * (1 - .24 * clamp((speed - 9) / 18, 0, 1)) * (gas > 0 ? 1 : 1.18), grip = inp.brake && speed > 10 ? 4.2 : 6, hop = false;
+      // a small push on the stick steers only a little, for fine control down the straights
+      m.steer += (inp.turn * (.45 + .55 * Math.abs(inp.turn)) - m.steer) * Math.min(1, dt * 6.5);
+      const x = m.steer, gas = inp.brake ? -1 : inp.gas ?? 1; let turn = x, rate = 1.9 * (1 - .24 * clamp((speed - 9) / 18, 0, 1)) * (gas > 0 ? 1 : 1.18), grip = inp.brake && speed > 10 ? 4.2 : 6, hop = false;
       if (inp.hold && !m.held && !v.grounded) m.trick = true; // press in the air for a landing boost
-      if (!m.drift && inp.hold && Math.abs(x) > .25 && speed > 8 && v.grounded) { m.drift = Math.sign(x); m.charge = 0; if (!m.held) hop = true; }
+      if (!m.drift && inp.hold && Math.abs(x) > .17 && speed > 8 && v.grounded) { m.drift = Math.sign(x); m.charge = 0; if (!m.held) hop = true; }
       m.held = inp.hold;
       if (m.drift) {
         // clipping the kerb doesn't throw the charge away
-        if (inp.hold && speed > 6 && m.off < HW + 4) { turn = m.drift * (.72 + .5 * x * m.drift); rate = 2.25; grip = 3; m.charge += dt * (1 + .5 * Math.max(0, x * m.drift)); }
+        if (inp.hold && speed > 6 && m.off < HW + 4) { turn = m.drift * (.72 + .5 * x * m.drift); rate = 1.8; grip = 3; m.charge += dt * (1 + .5 * Math.max(0, x * m.drift)); }
         else { const [, secs] = TIERS.find(t => m.charge >= t[0]); if (secs) { m.boost = Math.max(m.boost, secs); this.h.audio.play('bounce'); } m.drift = 0; m.charge = 0; }
       }
       if (v.grounded && !m.drift && speed > 8) v.speed -= v.speed * Math.abs(x) * .05 * dt; // hard cornering scrubs speed
