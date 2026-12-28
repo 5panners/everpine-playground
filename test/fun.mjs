@@ -1,4 +1,4 @@
-// Ice fishing, the playground rides and the snowball balance game.
+// The playground rides and the snowball balance game.
 import { createRequire } from 'module'; const { chromium } = createRequire(import.meta.url)('playwright');
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ viewport: { width: 640, height: 400 } }), errs = [];
@@ -9,15 +9,6 @@ const r = await p.evaluate(() => {
   const key = (code, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true })), tap = c => { key(c, true); g.run(2); key(c, false); g.run(1); };
   const stand = q => { g.me.reset(q.clone().add(new V(0, .3, 0))); g.run(25); };
   g.toSelect(false); g.start(); g.run(5);
-  // fishing: cast, strike on the dip, reel while easing off the surges
-  const F = g.fishing;
-  for (const [i, h] of F.holes.entries()) { stand(h.seat); tap('KeyE'); out.push([`fishing hole ${i + 1}: sit down`, g.G.act?.fish === h, '']); tap('KeyE'); g.run(5); out.push([`fishing hole ${i + 1}: get up`, !g.G.act && g.me.grounded, '']); }
-  stand(F.holes[0].seat); tap('KeyE'); let caught = 0, tries = 0;
-  while (!caught && tries++ < 12) { tap('Space'); let n = 0; while (F.state === 'wait' && n++ < 300) g.run(1); if (F.state !== 'bite') continue; tap('Space'); n = 0; let held = false; while (F.state === 'reel' && n++ < 2000) { const want = F.tension < (F.pull ? .45 : .8); if (want !== held) { held = want; key('Space', want); } g.run(1); } key('Space', false); g.run(30); if (F.state === 'got') caught++; }
-  out.push(['fishing: a catch can be landed', caught === 1, F.last ? `${F.last.name} ${F.last.cm} cm after ${tries} casts` : F.why]);
-  tap('Space'); g.run(1); let n = 0; while (F.state !== 'bite' && n++ < 300) g.run(1); tap('Space'); F.kind = 6; key('Space', true); n = 0; // the big one: light catches never snap
-  while (F.state === 'reel' && n++ < 600) g.run(1); key('Space', false);
-  out.push(['fishing: hauling without a break snaps the line', F.state === 'lost', F.why]); g.endAct(); g.run(5);
   // playground
   for (const it of g.park.items) {
     stand(it.pos); tap('KeyE'); if (g.G.act?.play !== it) { out.push([`${it.type}: get on`, false, 'action did nothing']); continue; }

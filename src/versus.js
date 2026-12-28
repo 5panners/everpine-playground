@@ -5,7 +5,6 @@ import { pads, orbit } from './ui.js';
 import { Character } from './characters.js';
 import { Boarder, boardModel, RUNS, TOP, FOOT, snowAt } from './board.js';
 import { Balance, R as BALL, FALL } from './snowball.js';
-import { Fishing } from './fishing.js';
 import { ITEMS, TIERS, raceTime } from './race.js';
 import { LAPS } from './circuit.js';
 import { ground } from './terrain.js';
@@ -139,37 +138,6 @@ const race = {
   cleanup(v) { v.h.gp.leave(); },
 };
 
-const fishing = {
-  name: 'Ice fishing', blurb: 'Most centimetres of fish in 90 seconds.', help: k => `${k.jump} casts and strikes. Hold to reel, let go when it pulls`,
-  setup(v) {
-    this.second ||= new Fishing(v.h.scene, v.h.mat, { still: false });
-    for (const p of v.players) {
-      const f = p.fish = p.i ? this.second : v.h.fishing, h = p.hole = f.holes[p.i ? 2 : 0]; f.start(h); p.cm = 0; p.n = 0; p.was = false; p.note = 'Cast when ready';
-      p.ch.root.position.copy(h.seat).y += .2; p.ch.yaw = h.yaw; p.look(h.seat, h.yaw + .55, .3);
-    }
-  },
-  update(v, dt, live) {
-    for (const p of v.players) {
-      const held = live && (p.pad.hold || p.pad.actHold), pressed = held && !p.was, f = p.fish; p.was = held;
-      if (live && !v.result) for (const e of f.update(dt, pressed, held)) {
-        const h = p.hole;
-        if (e === 'cast') { v.h.audio.play('throw'); p.note = 'Waiting for a bite'; } else if (e === 'bite') { v.h.audio.play('bell'); v.say(p, 'Bite! Strike now'); } else if (e === 'hook') { v.h.audio.play('bounce'); p.note = 'Reel it in'; } else if (e === 'surge') p.note = 'It pulls! Let go';
-        else if (e === 'catch') { const cm = f.last.cm || 10; p.cm += cm; p.n++; p.note = `${f.last.name}, ${cm} cm`; v.h.audio.play('check'); v.h.fx.spark(h.water.clone().setY(h.water.y + 1.4), 36, '#ffd36a', 4); }
-        else if (e === 'snap' || e === 'away' || e === 'early') { v.h.audio.play('hard'); p.note = e === 'early' ? 'Too soon' : f.why; }
-      }
-      else f.pose(dt);
-      if (live && f.state === 'reel') p.note = f.pull ? 'It pulls! Let go' : 'Hold to reel';
-      p.ch.update(dt, { ride: true, speed: 0, grounded: true, vy: 0, yaw: p.hole.yaw });
-    }
-    if (live && !v.result && v.t > 90) { const [a, b] = v.players; v.win(a.cm === b.cm ? -1 : a.cm > b.cm ? 0 : 1, `landed ${Math.max(a.cm, b.cm)} cm to ${Math.min(a.cm, b.cm)} cm`); }
-  },
-  cam(v, p, dt) { p.follow(V().copy(p.hole.seat).setY(p.hole.seat.y + 1), null, .3, 5.8, dt, 2); },
-  hud: (v, p) => [`${p.cm} cm`, `${p.note}  (${Math.max(0, Math.ceil(90 - v.t))} s)`],
-  meter: p => p.fish.state === 'reel' ? { v: p.fish.progress, c: '#4fbf7a' } : null,
-  strain: p => p.fish.state === 'reel' ? { v: p.fish.tension, c: p.fish.tension > .7 ? '#e2304a' : '#ffb02e' } : null,
-  cleanup(v) { for (const p of v.players) p.fish.stop(); },
-};
-
 const balance = {
   name: 'Snowball balance', blurb: 'Stay on your snowball longest.', help: k => `${k.move} steer toward the way you tip, ${k.jump} hops`,
   setup(v) {
@@ -200,11 +168,11 @@ const balance = {
   cleanup(v) { for (const p of v.players) p.ball.reset(); this.second.spin.visible = false; this.second.col.y = -999; this.second.col.inv[7] = 999; },
 };
 
-export const GAMES = { race, climb, board, fishing, balance };
+export const GAMES = { race, climb, board, balance };
 
 // ---------- the screen, shared ----------
 export class Versus {
-  // h: {scene, world, L(), S, mat, fx, audio, rides, gp, fishing, balance, park, seat, poseBoard, sledSnow, renderer, post, pr(), light(focus), drawMap(ctx, dots), chars()}
+  // h: {scene, world, L(), S, mat, fx, audio, rides, gp, balance, park, seat, poseBoard, sledSnow, renderer, post, pr(), light(focus), drawMap(ctx, dots), chars()}
   constructor(h) {
     this.h = h; this.game = null; this.keys = new Set(); this.hit = new Set(); this.padWas = [{}, {}]; this.extra = [];
     addEventListener('keydown', e => {
@@ -267,7 +235,7 @@ export class Versus {
       if (g && (dz(g.axes[0]) || dz(g.axes[1]))) { x = dz(g.axes[0]); y = dz(g.axes[1]); }
       const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
       const turn = orbit(p.turn ||= { x: 0, y: 0 }, frozen ? 0 : g?.axes[2], 0, dt), look = (held('lookR') - held('lookL')) * 2.2 + turn.x * 2.4; if (look && !frozen) { p.cv.yaw -= look * dt; p.cv.lookT = this.t; }
-      Object.assign(p.pad, { x, y, jump: tap('jump') || edge(0), hold: held('jump') || b(0), act: tap('act') || edge(2) || edge(4), actHold: held('act') || b(2), back: tap('back') || edge(3), run: held('run') || b(7) || b(1), gas: y < -.25 || b(7), brake: y > .6 || b(6) });
+      Object.assign(p.pad, { x, y, jump: tap('jump') || edge(0), hold: held('jump') || b(0), act: tap('act') || edge(2) || edge(4), back: tap('back') || edge(3), run: held('run') || b(7) || b(1), gas: y < -.25 || b(7), brake: y > .6 || b(6) });
       if (edge(9) && !this.paused && !this.over) this.pause(true);
       if (g) g.buttons.forEach((q, n) => was[n] = q.pressed);
     }
@@ -295,7 +263,7 @@ export class Versus {
       const item = g.item?.(p), box = el.querySelector('.vs-item'); box.hidden = !item; if (item) { set('.vs-item b', item[0]); set('.vs-item span', item[1]); set('.vs-item kbd', `Press ${keys.act}`); }
       const e = g.effect?.(p), bar = el.querySelector('.vs-fx'); bar.hidden = !e; if (e) { set('.vs-fx span', e.label); bar.querySelector('i').style.cssText = `width:${clamp(e.v, 0, 1) * 100}%;background:${e.c}`; } el.dataset.fx = e?.kind || '';
       const n = g.news?.(p); if (n && n[0] !== p.newsN) { p.newsN = n[0]; if (n[1]) this.say(p, n[1]); }
-      for (const [c, fn] of [['.vs-bar', g.meter], ['.vs-strain', g.strain]]) { const m = fn?.(p), bar = el.querySelector(c); bar.style.opacity = m ? 1 : 0; if (m) bar.firstChild.style.cssText = `width:${clamp(m.v, 0, 1) * 100}%;background:${m.c}`; }
+      for (const [c, fn] of [['.vs-bar', g.meter]]) { const m = fn?.(p), bar = el.querySelector(c); bar.style.opacity = m ? 1 : 0; if (m) bar.firstChild.style.cssText = `width:${clamp(m.v, 0, 1) * 100}%;background:${m.c}`; }
     }
     if (g.map) this.h.drawMap(this.map, this.players.map(p => [p.r.v.pos, COLS[p.i]]));
   }

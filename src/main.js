@@ -9,7 +9,6 @@ import { Presents } from './presents.js';
 import { Rides } from './rides.js';
 import { circuitModel, surface as snowTop, PTS, START, LAPS } from './circuit.js';
 import { Race, ITEMS, TIERS, GRID, raceTime } from './race.js';
-import { Fishing } from './fishing.js';
 import { Playground } from './playground.js';
 import { signpost } from './signs.js';
 import { Balance, R as BALL, FALL } from './snowball.js';
@@ -189,13 +188,13 @@ function action() {
   if (Math.hypot(stand.x - me.pos.x, stand.z - me.pos.z) < 2.8 && Math.abs(stand.y - me.pos.y) < 2) return { board: true, label: 'Go snowboarding' };
   // whichever is closer wins, so a present that lands beside a vehicle can still be opened
   const gift = presents.near(me.pos); if (v && gift?.dropped && Math.hypot(gift.pos.x - me.pos.x, gift.pos.z - me.pos.z) < Math.hypot(v.pos.x - me.pos.x, v.pos.z - me.pos.z)) v = null; if (v) return { ride: v, label: { sled: 'Ride the snowmobile', plane: 'Fly the microlight', balloon: 'Board the balloon' }[v.type] };
-  const hole = fishing.near(me.pos); if (hole) return { fish: hole, label: 'Go ice fishing' }; const toy = park.near(me.pos); if (toy) return { play: toy, label: toy.label };
+  const toy = park.near(me.pos); if (toy) return { play: toy, label: toy.label };
   const p = presents.near(me.pos); return p && (p.dropped || insideHome(S.homes, me.pos, 0)) ? { present: p, label: 'Unwrap the present' } : null;
 }
 function interact() {
   const a = action(); if (!a) return;
   if (a.gp) { if (a.gp === 'item') gp.use(gp.me); else gp.start(); }
-  else if (a.off) endAct(); else if (a.lift) liftUp(); else if (a.board) startBoard(); else if (a.fish || a.play) startAct(a); else if (a.present) { const [name, line] = presents.open(a.present); hero.play(3); audio.play('check'); audio.play('bell'); const q = a.present.pos.clone(); q.y += 1; fx.spark(q, 40, '#ffd36a', 4); fx.spark(q, 20, '#ff6a8a', 3); toast(name, line, 4200, 'gold'); hud(true); }
+  else if (a.off) endAct(); else if (a.lift) liftUp(); else if (a.board) startBoard(); else if (a.play) startAct(a); else if (a.present) { const [name, line] = presents.open(a.present); hero.play(3); audio.play('check'); audio.play('bell'); const q = a.present.pos.clone(); q.y += 1; fx.spark(q, 40, '#ffd36a', 4); fx.spark(q, 20, '#ff6a8a', 3); toast(name, line, 4200, 'gold'); hud(true); }
   else if (a.ride) mount(a.ride); else dismount();
 }
 function mount(v) { G.ride = v; v.rider = 'me'; if (v.type !== 'sled') toast(v.type === 'plane' ? 'Christmas microlight' : 'Hot air balloon', hint('Jump goes up, Down goes down, the gift drops presents', `Space up, Shift down, ${v.type === 'plane' ? 'W faster, A and D turn' : 'WASD to drift'}, F drops a present`, 'Hold A to go up, RT to go down, X drops a present'), 5200); me.vel.set(0, 0, 0); me.mantle = null; me.on = null; me.events.length = 0; cv.yaw = v.yaw; G.lookT = -9; audio.play('bounce'); if (v.gp !== undefined) { gp.enter(v); v.rider = 'me'; toast('Everpine Grand Prix', hint('Steer, hold Drift through corners, grab presents. Start when ready.', 'A D steer, hold Space to drift, E uses your item, R leaves', 'Steer, hold A to drift, LB uses your item, Y leaves'), 5600, 'gold'); } }
@@ -328,27 +327,25 @@ function boardUpdate(dt) {
 }
 function trick(text) { const el = $('bd-trick'); el.textContent = text; el.classList.remove('pop'); el.offsetWidth; el.classList.add('pop'); trickT = G.now + 2.5; }
 
-// ---------- playground and ice fishing ----------
-const fishing = new Fishing(scene, S.mat), park = new Playground(scene, S.mat, S.playground);
+// ---------- playground ----------
+const park = new Playground(scene, S.mat, S.playground);
 { // fingerposts by the start so both are easy to find
   const post = (f, s, text, to) => { const p = L.start.clone().addScaledVector(D, f).addScaledVector(Q, s); p.y = ground(p.x, p.z); scene.add(signpost(p, Math.atan2(to.x - p.x, to.z - p.z), text, S.mat)); };
-  post(8, -5, 'PLAYGROUND', park.at(0, 0)); post(8, 6, 'ICE FISHING', fishing.holes[1].seat); post(-4, 7, 'RACE TRACK', { x: GRID[0][0], z: GRID[0][1] });
+  post(8, -5, 'PLAYGROUND', park.at(0, 0)); post(-4, 7, 'RACE TRACK', { x: GRID[0][0], z: GRID[0][1] });
 }
-const fbtn = { down: false, was: false };
 const balance = new Balance(scene, S.mat, world, park.at(0, 13));
 function mountBall() { const vel = me.vel.clone(); G.act = { ball: true }; me.on = null; me.mantle = null; me.events.length = 0; inp.jump = false; balance.mount(me.pos, vel); me.vel.set(0, 0, 0); $('bal').classList.add('on'); audio.play('bounce'); toast('Keep your balance!', 'Steer toward the way you are tipping', 3600, 'gold'); }
 function startAct(a) {
   G.act = a; me.vel.set(0, 0, 0); me.on = null; me.mantle = null; me.events.length = 0; inp.jump = false; keys.delete('j'); audio.play('ui');
-  if (a.fish) { fishing.start(a.fish); fbtn.down = fbtn.was = false; cv.yaw = a.fish.yaw + .55; cv.pitch = .3; $('fish').classList.add('on'); document.exitPointerLock?.(); }
-  else { park.start(a.play); G.lookT = -9; cv.yaw = park.yaw + (a.play.type === 'swing' ? .55 : a.play.type === 'slide' ? 1.0 : .6); cv.pitch = .28; if (a.play.type === 'swing') toast('Swings', hint('Push up to swing higher, Jump to leap off', 'Hold W to swing higher, Space to leap off', 'Push up to swing higher, A to leap off'), 3600); if (a.play.type === 'seesaw') toast('Seesaw', hint('Tap Jump at the bottom for a big push', 'Hold Space at the bottom for a big push', 'Hold A at the bottom for a big push'), 3600); if (a.play.type === 'roundabout') toast('Roundabout', hint('Push up to spin faster, Jump to fly off', 'Hold W to spin faster, Space to fly off', 'Push up to spin faster, A to fly off'), 3600); }
+  { park.start(a.play); G.lookT = -9; cv.yaw = park.yaw + (a.play.type === 'swing' ? .55 : a.play.type === 'slide' ? 1.0 : .6); cv.pitch = .28; if (a.play.type === 'swing') toast('Swings', hint('Push up to swing higher, Jump to leap off', 'Hold W to swing higher, Space to leap off', 'Push up to swing higher, A to leap off'), 3600); if (a.play.type === 'seesaw') toast('Seesaw', hint('Tap Jump at the bottom for a big push', 'Hold Space at the bottom for a big push', 'Hold A at the bottom for a big push'), 3600); if (a.play.type === 'roundabout') toast('Roundabout', hint('Push up to spin faster, Jump to fly off', 'Hold W to spin faster, Space to fly off', 'Push up to spin faster, A to fly off'), 3600); }
 }
 // stand the climber back up where it makes sense; fling is the velocity of a flying dismount
 function endAct(place = true, at, fling) {
   const a = G.act; if (!a) return; G.act = null; $('bal').classList.remove('on');
   if (a.board) { endBoard(place, at); return; }
-  if (a.ball) { if (balance.riding) balance.fall(); hero.root.rotation.set(0, hero.root.rotation.y, 0); if (place) { const c = balance.centre, q = at || V(c.x - Math.sin(me.yaw) * (BALL + .75), c.y - .6, c.z - Math.cos(me.yaw) * (BALL + .75)); me.reset(q, me.yaw); if (fling) { me.vel.copy(fling); me.grounded = false; } G.peak = me.pos.y; } return; } fishing.stop(); $('fish').classList.remove('on'); if (a.play) park.stop(a.play); hero.root.rotation.x = 0;
-  if (!place) return; const q = (at || (a.fish ? a.fish.seat.clone().add(V(-Math.sin(a.fish.yaw) * .8, .05, -Math.cos(a.fish.yaw) * .8)) : a.play.pos.clone().add(V(0, .1, 0)))).clone();
-  me.reset(q, me.yaw); if (fling) { me.vel.copy(fling); me.grounded = false; audio.play('bounce'); } G.peak = me.pos.y; if (!TOUCH && a.fish) lock();
+  if (a.ball) { if (balance.riding) balance.fall(); hero.root.rotation.set(0, hero.root.rotation.y, 0); if (place) { const c = balance.centre, q = at || V(c.x - Math.sin(me.yaw) * (BALL + .75), c.y - .6, c.z - Math.cos(me.yaw) * (BALL + .75)); me.reset(q, me.yaw); if (fling) { me.vel.copy(fling); me.grounded = false; } G.peak = me.pos.y; } return; } if (a.play) park.stop(a.play); hero.root.rotation.x = 0;
+  if (!place) return; const q = (at || a.play.pos.clone().add(V(0, .1, 0))).clone();
+  me.reset(q, me.yaw); if (fling) { me.vel.copy(fling); me.grounded = false; audio.play('bounce'); } G.peak = me.pos.y;
 }
 function actUpdate(dt) {
   if (G.act.board) { boardUpdate(dt); return; }
@@ -363,20 +360,6 @@ function actUpdate(dt) {
     const s = Math.sin(cv.yaw), c = Math.cos(cv.yaw), right = -l.x * c + l.z * s, fwd = l.x * s + l.z * c, m = Math.hypot(l.x, l.z) / FALL; $('b-dot').style.transform = `translate(${right / FALL * 40}px,${-fwd / FALL * 40}px)`; $('b-dot').style.background = m > .65 ? '#e2304a' : '#2f9a66';
     $('b-time').textContent = fmt(balance.time); $('b-stars').textContent = balance.stars; $('b-best').textContent = balance.best ? `Best ${fmt(balance.best)}` : '';
     if (ev.includes('fall')) { const t = balance.time, out = V(l.x, 0, l.z).normalize(), q = me.pos.clone().addScaledVector(out, .5); audio.play('poof'); toast('Tumbled off!', `You lasted ${fmt(t)} with ${balance.stars} star${balance.stars === 1 ? '' : 's'}`, 3200, 'fall'); endAct(true, q, V(out.x * 4, 3, out.z * 4)); }
-  } else if (a.fish) {
-    const h = a.fish; me.pos.copy(h.seat).y += .2; me.yaw = h.yaw; hero.root.position.copy(h.seat).y += .2; hero.root.rotation.x = 0;
-    const held = fbtn.down || keys.has('j') || G.padA, pressed = held && !fbtn.was; fbtn.was = held; const was = fishing.state;
-    for (const e of fishing.update(dt, pressed || jump, held)) {
-      if (e === 'cast') { audio.play('throw'); fx.puff(h.water, 6, .8, .12, '#bfe0ff', 1); } else if (e === 'bite') { audio.play('bell'); fx.spark(fishing.bob.position, 10, '#bfe0ff', 2); } else if (e === 'hook') { audio.play('bounce'); hero.squash(3); } else if (e === 'surge') audio.play('mantle');
-      else if (e === 'catch') { audio.play('check'); audio.play('bell'); hero.play(2); fx.spark(h.water.clone().add(V(0, 1.4, 0)), 36, '#ffd36a', 4); fx.puff(h.water, 20, 2.4, .25, '#bfe0ff', 3); } else if (e === 'snap') { audio.play('hit'); cv.shake = .3; }
-    }
-    if (fishing.state !== was && fishing.state === 'lost') fx.puff(h.water, 8, 1.2, .15, '#bfe0ff', 1);
-    const s = fishing.state, f = fishing.last;
-    $('f-title').textContent = s === 'got' ? f.name : s === 'bite' ? 'A bite!' : s === 'reel' ? 'Fish on!' : s === 'wait' ? 'Waiting…' : s === 'lost' ? 'It got away' : 'Ice fishing';
-    $('f-note').textContent = s === 'got' ? (f.cm ? `${f.cm} cm. ` : '') + f.line : s === 'bite' ? 'Strike now!' : s === 'reel' ? 'Hold to reel. Let go when it pulls.' : s === 'wait' ? 'Watch the float. Strike when it dips.' : s === 'lost' ? fishing.why : hint('Tap Cast to drop your line.', 'Press Space to drop your line. E leaves.', 'Press A to drop your line. B leaves.');
-    const label = s === 'bite' ? 'Strike!' : s === 'reel' ? 'Reel' : s === 'wait' ? 'Pull in' : s === 'ready' ? 'Cast' : 'Cast again'; if ($('f-act').textContent !== label) $('f-act').textContent = label;
-    $('f-bars').hidden = s !== 'reel'; if (s === 'reel') { $('f-prog').style.width = fishing.progress * 100 + '%'; $('f-tens').style.width = fishing.tension * 100 + '%'; $('fish').classList.toggle('pulling', !!fishing.pull); } else $('fish').classList.remove('pulling');
-    $('f-tally').textContent = fishing.total ? `Caught ${fishing.total}${fishing.best ? `. Biggest: ${fishing.best.cm} cm` : ''}` : '';
   } else {
     const r = park.ride(a.play, dt, { pump: (G.raw?.y || 0) < -.4, jump: jump || (a.play.type === 'seesaw' && (keys.has('j') || touch.held || G.padA)) });
     me.pos.copy(r.pos); me.yaw = r.yaw; hero.root.position.copy(r.pos); hero.root.rotation.x = r.pitch; G.sit = !r.stand; G.walk = !!r.walk;
@@ -412,13 +395,12 @@ addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') { if (e.key === 'Enter' && G.st === 'select') { e.preventDefault(); start(); } return; }
   if (G.st === 'select' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { pick(sel + (e.code === 'ArrowRight' ? 1 : -1)); return; }
   if (G.st !== 'play') return; if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) { setPause(!G.paused); if (!G.paused) lock(); } return; } if (G.paused) return;
-  if (e.code === 'KeyE' && G.act?.fish) { if (!e.repeat) endAct(); e.preventDefault(); return; }
   if (e.code === 'KeyE' && action()) { if (!e.repeat) interact(); e.preventDefault(); return; }
   if (K[e.code]) { if (K[e.code] === 'j' && !e.repeat) inp.jump = true; keys.add(K[e.code]); e.preventDefault(); return; } if (e.repeat) return;
   if (e.code === 'KeyR') toLantern(); else if (e.code === 'KeyF') { if (G.ride?.gp !== undefined) gp.use(gp.me); else if (G.ride && G.ride.type !== 'sled') dropPresent(); else throwBall(); } else if (e.code === 'KeyG') race(); else if (/^Digit[123]$/.test(e.code)) emote(+e.code[5]);
 });
 addEventListener('keyup', e => { if (K[e.code]) keys.delete(K[e.code]); }); addEventListener('blur', () => keys.clear());
-document.addEventListener('pointerlockchange', () => { const l = document.pointerLockElement === canvas; if (locked && !l && G.st === 'play' && !G.paused && !G.act?.fish && !$('end').classList.contains('on')) setPause(true); locked = l; });
+document.addEventListener('pointerlockchange', () => { const l = document.pointerLockElement === canvas; if (locked && !l && G.st === 'play' && !G.paused && !$('end').classList.contains('on')) setPause(true); locked = l; });
 let drag = null; const look = (dx, dy, k = 1) => { if (Math.abs(dx) + Math.abs(dy) > 1) G.lookT = G.now; cv.yaw -= dx * .0024 * cfg.sens * k; cv.pitch = clamp(cv.pitch + dy * .0021 * cfg.sens * k, -1.05, 1.35); };
 canvas.addEventListener('mousedown', e => { if (G.st === 'select') { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); let b = -1, bd = .8; line.forEach((c, i) => { const d = r.ray.distanceToPoint(c.root.position.clone().add(V(0, .7, 0))); if (d < bd) { bd = d; b = i; } }); if (b >= 0) pick(b); return; } if (TOUCH || G.st !== 'play' || G.act) return; if (!locked) { lock(); drag = [e.clientX, e.clientY]; } else if (G.ride?.gp !== undefined) gp.use(gp.me); else if (G.ride && G.ride.type !== 'sled') dropPresent(); else throwBall(); });
 addEventListener('mouseup', () => drag = null); addEventListener('mousemove', e => { if (G.st !== 'play' || G.paused) return; if (locked) look(clamp(e.movementX, -200, 200), clamp(e.movementY, -200, 200)); else if (drag) { look((e.clientX - drag[0]) * 1.8, (e.clientY - drag[1]) * 1.8); drag = [e.clientX, e.clientY]; } });
@@ -426,7 +408,7 @@ addEventListener('wheel', e => { if (G.st === 'play' && !G.paused) cv.dist = cla
 let lt = null; canvas.addEventListener('touchstart', e => { if (G.st === 'select') return; e.preventDefault(); for (const t of e.changedTouches) if (t.clientX < innerWidth * .45 && touch.id === null) { touch = { id: t.identifier, ox: t.clientX, oy: t.clientY, x: 0, y: 0 }; const j = $('stick'); j.style.left = t.clientX + 'px'; j.style.top = t.clientY + 'px'; j.classList.add('on'); } else lt = { id: t.identifier, x: t.clientX, y: t.clientY }; }, { passive: false });
 canvas.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) { if (t.identifier === touch.id) { let x = (t.clientX - touch.ox) / 52, y = (t.clientY - touch.oy) / 52; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } touch.x = x; touch.y = y; touch.run = l > 1.25; $('nub').style.transform = `translate(${x * 34}px,${y * 34}px)`; } else if (lt && t.identifier === lt.id) { look(t.clientX - lt.x, t.clientY - lt.y, 2.3); lt.x = t.clientX; lt.y = t.clientY; } } }, { passive: false });
 const tend = e => { for (const t of e.changedTouches) { if (t.identifier === touch.id) { touch = { id: null, x: 0, y: 0 }; $('stick').classList.remove('on'); $('nub').style.transform = ''; } if (lt && t.identifier === lt.id) lt = null; } }; canvas.addEventListener('touchend', tend); canvas.addEventListener('touchcancel', tend);
-const hold = (id, dn, up) => { $(id).addEventListener('pointerdown', e => { e.preventDefault(); dn(); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $(id).addEventListener(n, () => up?.()); }; hold('t-jump', () => { inp.jump = true; touch.held = true; }, () => touch.held = false); hold('t-check', toLantern); hold('f-act', () => fbtn.down = true, () => fbtn.down = false); $('f-leave').addEventListener('click', () => endAct()); hold('t-drop', dropPresent); hold('act', interact); hold('t-pause', () => setPause(true)); hold('t-boost', () => touch.boost = true, () => touch.boost = false);
+const hold = (id, dn, up) => { $(id).addEventListener('pointerdown', e => { e.preventDefault(); dn(); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $(id).addEventListener(n, () => up?.()); }; hold('t-jump', () => { inp.jump = true; touch.held = true; }, () => touch.held = false); hold('t-check', toLantern); hold('t-drop', dropPresent); hold('act', interact); hold('t-pause', () => setPause(true)); hold('t-boost', () => touch.boost = true, () => touch.boost = false);
 let pad = {}; const camTurn = { x: 0, y: 0 }; function gamepad(dt) {
   const g = anyPad(); G.padA = G.padRT = G.padLT = false; if (!g) return null;
   const dz = v => Math.abs(v) < .16 ? 0 : v, b = i => g.buttons[i]?.pressed, busy = G.menu, on = (i, f) => { if (b(i) && !pad[i] && !busy) f(); pad[i] = b(i); };
@@ -435,7 +417,7 @@ let pad = {}; const camTurn = { x: 0, y: 0 }; function gamepad(dt) {
   G.padA = b(0); G.padRT = b(7); G.padLT = b(6);
   if (G.st === 'play') {
     const o = orbit(camTurn, g.axes[2], g.axes[3], dt); if (o.x || o.y) { look(o.x * 1000 * dt, o.y * 620 * dt); G.lookT = G.now; }
-    on(0, () => inp.jump = true); on(1, () => { if (G.act?.fish) endAct(); }); on(2, () => G.ride?.gp !== undefined ? gp.use(gp.me) : G.ride && G.ride.type !== 'sled' ? dropPresent() : throwBall()); on(3, toLantern); on(4, () => G.act?.fish ? endAct() : interact()); on(8, race); on(9, () => setPause(true)); on(12, () => emote(1)); on(13, () => emote(2)); on(15, () => emote(3));
+    on(0, () => inp.jump = true); on(2, () => G.ride?.gp !== undefined ? gp.use(gp.me) : G.ride && G.ride.type !== 'sled' ? dropPresent() : throwBall()); on(3, toLantern); on(4, interact); on(8, race); on(9, () => setPause(true)); on(12, () => emote(1)); on(13, () => emote(2)); on(15, () => emote(3));
   }
   return { x: dz(g.axes[0]), y: dz(g.axes[1]), held: b(0), run: b(7) || b(1) || b(10) };
 }
@@ -495,14 +477,14 @@ function playUpdate(dt, t) {
   }
   $('back').hidden = !(G.mode === 'cozy' && G.check > 0 && !G.done && me.pos.y < L.checks[G.check].pos.y - 6);
   L.bells.forEach((b, i) => { if (!G.ride && !G.act && !got.has(i) && b.distanceToSquared(tmp.copy(me.pos).setY(me.pos.y + .65)) < 1.25) { got.add(i); audio.play('bell'); fx.spark(b, 20); } });
-  hero.root.rotation.order = 'YXZ'; if (!G.act) hero.root.position.copy(me.pos); const sp = Math.hypot(me.vel.x, me.vel.z); if (G.ride) seat(hero.root, G.ride); hero.update(dt, { ride: !!G.ride && G.ride.type !== 'balloon' || !!G.act && (!!G.act.fish || G.sit), speed: G.act && !G.act.fish && G.walk ? 3 : me.mantle || G.ride || G.act ? 0 : sp, grounded: me.grounded || me.coyote > .06, vy: me.vel.y, mantle: !!me.mantle, yaw: me.yaw, wind: me.inWind }); if (hero.stepped) { audio.play(me.on && !me.on.ice ? 'hard' : 'step', .5 + sp / 16); fx.puff(me.pos, inp.sprint ? 3 : 1, .7, .16); }
+  hero.root.rotation.order = 'YXZ'; if (!G.act) hero.root.position.copy(me.pos); const sp = Math.hypot(me.vel.x, me.vel.z); if (G.ride) seat(hero.root, G.ride); hero.update(dt, { ride: !!G.ride && G.ride.type !== 'balloon' || !!G.act && G.sit, speed: G.act && G.walk ? 3 : me.mantle || G.ride || G.act ? 0 : sp, grounded: me.grounded || me.coyote > .06, vy: me.vel.y, mantle: !!me.mantle, yaw: me.yaw, wind: me.inWind }); if (hero.stepped) { audio.play(me.on && !me.on.ice ? 'hard' : 'step', .5 + sp / 16); fx.puff(me.pos, inp.sprint ? 3 : 1, .7, .16); }
   const gy = world.down(me.cands, me.pos.x, me.pos.y + .3, me.pos.z, 3) ?? (() => { const l = world.near(me.pos.x, me.pos.y - 9, me.pos.z, 10, []); return world.down(l, me.pos.x, me.pos.y + .2, me.pos.z, 18); })(); blob.visible = gy !== null && !G.ride && !G.act; if (blob.visible) { const h = me.pos.y - gy; blob.position.set(me.pos.x, gy + .03, me.pos.z); blob.scale.setScalar(.42 + Math.min(.35, h * .06)); blob.material.uniforms.a.value = me.grounded ? .34 : .5; }
   // camera
   const indoors = !G.ride && insideHome(S.homes, me.pos, 0); if (!indoors && !G.ride && !G.act) followRoute(dt); else { G.aim = null; G.ease = 0; }
   const air = !!G.ride && G.ride.type !== 'sled'; $('t-drop').hidden = !air || G.ride.grounded; $('t-boost').hidden = !air; $('t-boost').textContent = 'Down'; $('t-jump').textContent = air ? 'Up' : 'Jump'; $('t-check').hidden = G.mode !== 'cozy' || air;
   const act = action(), btn = $('act'); btn.hidden = !act; if (act && btn.dataset.l !== act.label) { btn.dataset.l = act.label; $('actl').textContent = act.label; }
   const hk = menus.mode + padOn(); if (G.hintKey !== hk) { G.hintKey = hk; btn.querySelector('kbd').textContent = hint('E', 'E', 'LB'); $('back').textContent = `Return to lantern (${hint('R', 'R', 'Y')})`; $('b-race').textContent = `Start race (${hint('G', 'G', 'View')})`; }
-  const dist = G.ride ? Math.max(cv.dist, { sled: 7.5, plane: 11, balloon: 17 }[G.ride.type]) : G.act ? (G.act.fish ? 5.5 : G.act.ball ? 7 : 8) : indoors ? Math.min(cv.dist, 3.8) : cv.dist;
+  const dist = G.ride ? Math.max(cv.dist, { sled: 7.5, plane: 11, balloon: 17 }[G.ride.type]) : G.act ? (G.act.ball ? 7 : 8) : indoors ? Math.min(cv.dist, 3.8) : cv.dist;
   const wantP = tmp.copy(me.pos); wantP.y += G.ride?.type === 'balloon' ? 3.6 : 1.25; const k = damp(16, dt); cv.pos.x += (wantP.x - cv.pos.x) * k; cv.pos.z += (wantP.z - cv.pos.z) * k; cv.pos.y += (wantP.y - cv.pos.y) * damp(me.grounded ? 9 : Math.abs(me.vel.y) > 16 ? 22 : 7, dt);
   if (G.done && G.now - G.doneAt < 7) { cv.yaw += dt * .5; cv.pitch += (.13 - cv.pitch) * damp(2, dt); }
   const hill = Math.hypot(me.pos.x, me.pos.z) > 150, behind = hill ? Math.atan2(ground(me.pos.x - Math.sin(cv.yaw) * dist, me.pos.z - Math.cos(cv.yaw) * dist) - ground(me.pos.x, me.pos.z), dist) : -9;
@@ -571,7 +553,7 @@ function vsLight(f, c) {
   const tx = 80 / sun.shadow.mapSize.x * 8; sun.target.position.set(Math.round(f.x / tx) * tx, Math.round(f.y / tx) * tx, Math.round(f.z / tx) * tx); sun.position.copy(sun.target.position).addScaledVector(light.dir, 96); sun.target.updateMatrixWorld(); sky.position.copy(c.position);
 }
 const versus = new Versus({
-  scene, world, L: () => L, S, mat: S.mat, fx, audio, rides, gp, fishing, balance, park, seat, poseBoard, renderer, post, pr: () => maxRes() * res, light: vsLight, blob,
+  scene, world, L: () => L, S, mat: S.mat, fx, audio, rides, gp, balance, park, seat, poseBoard, renderer, post, pr: () => maxRes() * res, light: vsLight, blob,
   clearBells: () => { got = new Set(); }, // bells are up for grabs: first one there takes each
   takeBell: pos => { let n = 0; L.bells.forEach((b, i) => { if (!got.has(i) && b.distanceToSquared(tmp.copy(pos).setY(pos.y + .65)) < 1.25) { got.add(i); n++; audio.play('bell'); fx.spark(b, 20); } }); return n; },
   sledSnow: (v, dt, i) => sledSnow(v, dt, i), count: (text, sound) => { const c = $('count'); c.textContent = text; if (sound) audio.play(sound); c.style.animation = 'none'; c.offsetWidth; c.style.animation = ''; if (sound === 'go') setTimeout(() => c.textContent = '', 900); },
@@ -669,7 +651,7 @@ function restore(d) {
   addEventListener('pointerdown', () => audio.start(), { once: true }); addEventListener('keydown', () => audio.start(), { once: true });
 }
 window.claude?.hot?.snapshot?.(snap);
-window.__ground = ground; window.__game = { line, rider, startBoard, liftUp, action, stand, audio, setLevel, get level() { return G.level; }, menus, balance, mountBall, fishing, park, startAct, endAct, dropPresent, D, presents, rides, gp, toTrack, circuit, PTS, S, interact, snap, restore, G, me, get L() { return L; }, cv, world, cam, step, remotes, inp, reset, start, toSelect, cfg, renderer, post, get net() { return net; }, get hero() { return hero; }, render: () => draw(), versus, vsMenu, vsStart, vsQuit };
+window.__ground = ground; window.__game = { line, rider, startBoard, liftUp, action, stand, audio, setLevel, get level() { return G.level; }, menus, balance, mountBall, park, startAct, endAct, dropPresent, D, presents, rides, gp, toTrack, circuit, PTS, S, interact, snap, restore, G, me, get L() { return L; }, cv, world, cam, step, remotes, inp, reset, start, toSelect, cfg, renderer, post, get net() { return net; }, get hero() { return hero; }, render: () => draw(), versus, vsMenu, vsStart, vsQuit };
 setTimeout(() => { step(.016); try { renderer.compile(scene, cam); } catch { /* compiled on first draw */ } post.render(.016); $('load').classList.add('gone'); setTimeout(() => $('load').remove(), 900); if (!params.has('manual')) requestAnimationFrame(t => { last = t; frame(t); }); document.body.dataset.ready = 1; if (window.claude?.hot?.ready) window.claude.hot.ready(restore); else restore(window.claude?.hot?.data);
   if (params.has('join') && G.st === 'title') toSelect(true); // the QR code leads straight to joining
 }, 60);

@@ -83,18 +83,6 @@ await steps(2000); await page.keyboard.up('ArrowUp');
 console.log('board race time', await ev(() => __game.versus.players[1].end.toFixed(1)));
 ok('board: first to finish all four runs wins, whatever the trick score', await ev(() => __game.versus.result?.i === 1 && __game.versus.over), await ev(() => document.getElementById('vs-why').textContent));
 
-// Ice fishing: a bot for each, fishing through real key events
-await start('fishing');
-const fish = await ev(async () => {
-  const v = __game.versus, code = ['Space', 'Enter'], down = [false, false]; let n = 0;
-  while (!v.over && n++ < 4000) {
-    v.players.forEach((p, i) => { const f = p.fish; const want = f.state === 'reel' ? !f.pull && f.tension < .7 : f.state !== 'wait' ? !down[i] : false; if (want !== down[i]) { down[i] = want; dispatchEvent(new KeyboardEvent(want ? 'keydown' : 'keyup', { code: code[i] })); } });
-    __game.step(.033);
-  }
-  return { over: v.over, cm: v.players.map(p => p.cm), n: v.players.map(p => p.n), res: v.result };
-});
-ok('fishing: both land fish and the match is decided', fish.over && fish.n[0] > 0 && fish.n[1] > 0, JSON.stringify(fish));
-
 // Snowball balance
 await start('balance');
 ok('balance: a ball each', await ev(() => { const [a, b] = __game.versus.players; return a.ball !== b.ball && a.ball.riding && b.ball.riding && a.ball.pos.distanceTo(b.ball.pos) > 4; }));
